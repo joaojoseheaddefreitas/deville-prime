@@ -3687,14 +3687,18 @@ function renderNav() {
   const clienteAtivo = (typeof ccModoClienteAtivo === "function") && ccModoClienteAtivo();
   const FOTOS_FIXAS_CATEGORIA = (typeof config !== "undefined" && config && config.categoriaFotos) || {}; // fotos das categorias vêm da nuvem (config.categoriaFotos); sem elas, usa a foto do primeiro item ativo
   const fotoCategoria = (catId) => {
-    if (FOTOS_FIXAS_CATEGORIA[catId]) return FOTOS_FIXAS_CATEGORIA[catId];   // foto escolhida à mão manda
     const rest = (window.CCAbas && window.CCDados) ? CCDados.ID[CCAbas.rest] : "";
     const busca = (catId === "all") ? categorias : categorias.filter(c => c.id === catId);
+    const esc = ((typeof config !== "undefined" && config && config.fotoAbas) || {})[(rest || "sabores") + ":" + catId];   // escolha feita no Admin
+    if (esc && esc.foto) return esc.foto;
+    if (esc && esc.item) {
+      for (const c of categorias) { const x = (c.itens || []).find(i => String(i.id) === String(esc.item)); if (x && x.img && x.ativo !== false) return x.img; }
+    }
     for (const c of busca) {
       const it = (c.itens || []).find(i => i && i.img && i.ativo !== false && !/sem-foto/.test(i.img) && (!rest || CCDados.itemRest(i) === rest));
       if (it) return it.img;
     }
-    return FOTOS_FIXAS_CATEGORIA[catId] || null;
+    return null;
   };
   const mk = (icon, nome, id) => {
     const b = document.createElement("button");
@@ -25538,7 +25542,7 @@ window.DEVILLE_GASTRO_FOTOS={sabores:[window.CC_F[1], window.CC_F[2], window.CC_
       if(typeof config==='undefined'||!config||typeof salvar!=='function')return;
       if(config.gastroFotos===MARCA)return;
       var S=F.sabores||[],V=F.saveiros||[];
-      config.categoriaFotos={entradas:S[0],pratos:S[1],sobremesas:S[2],petiscos:V[0],bebidas:F.bar};
+      
       
       
       var vel=S.concat(V,[F.bar]);if(Array.isArray(config.bannerRot)&&config.bannerRot.every(function(u){return vel.indexOf(u)>=0}))delete config.bannerRot;
@@ -29066,5 +29070,40 @@ if(q.get('mesa')||q.get('quarto')||q.get('restaurante')||q.get('role')==='client
   window.ccQrModelos = { montaPlaca: montaPlaca, linkDe: linkDe, abrir: abrirModal, modelos: MODELOS };
 })();
 
+</script>
+<script id="cc-foto-abas">
+/* Admin → Fotos das abas: escolher um prato ou enviar uma foto, por restaurante */
+(function(){'use strict';
+var NOMES={entradas:'Entradas',pratos:'Pratos',sobremesas:'Sobremesas',bebidas:'Bebidas',petiscos:'Petiscos'},rest='sabores';
+function esc(t){return String(t==null?'':t).replace(/[&<>"']/g,function(c){return '&#'+c.charCodeAt(0)+';'})}
+function grava(cat,v){if(!config.fotoAbas)config.fotoAbas={};var k=rest+':'+cat;if(v)config.fotoAbas[k]=v;else delete config.fotoAbas[k];salvar('config',config);render();desenha();toast('✅ Foto da aba atualizada')}
+function desenha(){
+  var d=document.getElementById('cc-fa');if(!d)return;var m=config.fotoAbas||{};
+  d.innerHTML='<h3 style="font-weight:900;color:#0f2340">🖼️ Fotos das abas</h3><select class="input-base" data-r><option value="sabores">Sabores de Itapuã</option><option value="saveiros">Saveiros &amp; Bar Iguanas</option></select>'+
+  Object.keys(NOMES).map(function(id){
+    var c=categorias.filter(function(x){return x.id===id})[0],its=((c&&c.itens)||[]).filter(function(i){return i.img&&i.ativo!==false&&CCDados.itemRest(i)===rest});
+    var v=m[rest+':'+id]||{};if(!its.length&&!v.foto)return '';
+    return '<div style="margin-top:10px"><b style="font-size:.8rem">'+NOMES[id]+'</b><select class="input-base" data-c="'+id+'"><option value="">Automática (1º item)</option>'+(v.foto?'<option value="_f" selected>Foto enviada</option>':'')+
+      its.map(function(i){return '<option value="'+esc(i.id)+'"'+(String(v.item)===String(i.id)?' selected':'')+'>'+esc(i.nome)+'</option>'}).join('')+
+      '</select><input type="file" accept="image/*" data-u="'+id+'" style="font-size:.75rem;margin-top:4px"></div>'}).join('');
+  d.querySelector('[data-r]').value=rest;
+}
+function mudou(e){
+  var t=e.target;
+  if(t.hasAttribute('data-r')){rest=t.value;desenha()}
+  else if(t.dataset.c){if(t.value!=='_f')grava(t.dataset.c,t.value?{item:t.value}:null)}
+  else if(t.dataset.u&&t.files&&t.files[0]){
+    var r=new FileReader();r.onload=function(){var im=new Image();im.onload=function(){var k=Math.min(1,700/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);grava(t.dataset.u,{foto:c.toDataURL('image/jpeg',.72)})};im.src=r.result};r.readAsDataURL(t.files[0]);
+  }
+}
+var ult='';
+setInterval(function(){try{
+  var v=document.getElementById('view-admin');if(!v)return;var d=document.getElementById('cc-fa');
+  if(d&&!d.__cc){d.remove();d=null}
+  if(!d){d=document.createElement('div');d.id='cc-fa';d.className='admin-card mb-4';d.__cc=1;d.addEventListener('change',mudou);v.insertBefore(d,v.children[1]||null);ult=''}
+  var a=JSON.stringify([config.fotoAbas,categorias.map(function(c){return (c.itens||[]).map(function(i){return [i.id,i.nome,!!i.img]})})]);
+  if(a!==ult){ult=a;desenha()}
+}catch(e){}},1500);
+})();
 </script>
 </body></html>
