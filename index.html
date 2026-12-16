@@ -92,7 +92,14 @@ window.ccPagaTapDaMesa = function (n) {
       ['atendente', 'gerente', 'dono', 'admin', 'caixa', 'cozinheiro', 'cozinha', 'balcao', 'motoboy'].indexOf(r) >= 0;
     var mesa = q.get('mesa') || q.get('quarto') || q.get('apto'), mudou = false;
     var set = function (k, v) { if (q.get(k) !== v) { q.set(k, v); mudou = true; } };
-    if (mesa || flag('cliente')) {
+    var papel = (q.get('role') || '').toLowerCase();
+    var STAFF = ['atendente', 'gerente', 'dono', 'admin', 'caixa', 'cozinheiro', 'cozinha', 'balcao', 'motoboy'];
+    /* Equipe entra com ?role=dono (ou outro papel): o aparelho lembra e a próxima abertura pela raiz já vem direto. */
+    if (papel && STAFF.indexOf(papel) >= 0 && !mesa) { try { localStorage.setItem('solbahia_sir_role', papel); } catch (e) {} }
+    /* Entrada pública (raiz do site, sem parâmetro e aparelho que não é da equipe) abre SEMPRE na tela do Cliente. */
+    var semParam = !location.search.replace('?', '') && !location.hash.replace('#', '');
+    if (semParam && !equipe) { set('role', 'cliente'); }
+    else if (mesa || flag('cliente')) {
       set('role', 'cliente');
     } else if (flag('motoboy') || flag('delivery')) {
       set('role', 'motoboy');
@@ -1819,22 +1826,22 @@ body.cc-modo-cliente #conteudo-secao-mesa{padding-bottom:110px!important}
        carrossel, todas abertas de uma vez, clique direto -->
 <div class="cc-cli-painel flex flex-col gap-3 p-3 w-full" id="cc-painel-home" style="display: none;">
 <button class="cc-home-card flex items-center gap-3 bg-white rounded-2xl shadow-sm p-5 w-full text-left" onclick="alternarOpcaoMesa('cardapio')">
-<span class="cc-home-ico"><img src="./icone-cardapio.png.png" alt="" style="width:100%;height:100%;object-fit:contain" onerror="this.replaceWith('🍽️')"></span>
+<span class="cc-home-ico"><img src="./icone-cardapio.png" alt="" style="width:100%;height:100%;object-fit:contain"></span>
 <span class="text-base font-black uppercase text-slate-900 tracking-wider">Cardápio / Carta / Menu</span>
 <span class="cc-home-chevron">›</span>
 </button>
 <button class="cc-home-card flex items-center gap-3 bg-white rounded-2xl shadow-sm p-5 w-full text-left" onclick="alternarOpcaoMesa('pedidos')">
-<span class="cc-home-ico"><img src="./icone-rapido.png.png" alt="" style="width:100%;height:100%;object-fit:contain" onerror="this.replaceWith('⏳')"></span>
+<span class="cc-home-ico"><img src="./icone-rapido.png" alt="" style="width:100%;height:100%;object-fit:contain"></span>
 <span class="text-base font-black uppercase text-slate-900 tracking-wider">Meu Pedido / Andamento</span>
 <span class="cc-home-chevron">›</span>
 </button>
 <button class="cc-home-card flex items-center gap-3 bg-white rounded-2xl shadow-sm p-5 w-full text-left" onclick="alternarOpcaoMesa('conta')">
-<span class="cc-home-ico"><img src="./icone-preco.png.png" alt="" style="width:100%;height:100%;object-fit:contain" onerror="this.replaceWith('🧾')"></span>
+<span class="cc-home-ico"><img src="./icone-preco.png" alt="" style="width:100%;height:100%;object-fit:contain"></span>
 <span class="text-base font-black uppercase text-slate-900 tracking-wider">Minha Conta / Fechamento</span>
 <span class="cc-home-chevron">›</span>
 </button>
 <button class="cc-home-card flex items-center gap-3 bg-white rounded-2xl shadow-sm p-5 w-full text-left" onclick="alternarOpcaoMesa('avaliacao')">
-<span class="cc-home-ico"><img src="./icone-estrela.png.png" alt="" style="width:100%;height:100%;object-fit:contain" onerror="this.replaceWith('⭐')"></span>
+<span class="cc-home-ico"><img src="./icone-estrela.png" alt="" style="width:100%;height:100%;object-fit:contain"></span>
 <span class="text-base font-black uppercase text-slate-900 tracking-wider">Avaliação</span>
 <span class="cc-home-chevron">›</span>
 </button>
@@ -1963,10 +1970,10 @@ body.cc-modo-cliente #conteudo-secao-mesa{padding-bottom:110px!important}
          já real e já sincronizado por Realtime com Atendente/Mesas/alerta sonoro) -->
 <!-- NAVEGAÇÃO PÚBLICA DO CLIENTE — acesso secundário; Cardápio é a entrada principal -->
 <nav id="cc-nav-publica" aria-label="Navegação do cliente">
-  <button type="button" data-cc-nav="cardapio" onclick="alternarOpcaoMesa('cardapio')" class="active"><svg class="cc-nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 2v7a3 3 0 0 0 3 3 3 3 0 0 0 3-3V2"></path><path d="M6 12v10"></path><path d="M18 2c-1.7 1.2-2.5 3.2-2.5 5.5 0 2 .8 3.3 2.5 3.8V22"></path></svg>Restaurantes</button>
-  <button type="button" data-cc-nav="pedidos" onclick="alternarOpcaoMesa('pedidos')"><svg class="cc-nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"></circle><path d="M12 9v4l2.5 2"></path><path d="M9 2h6"></path></svg>Meu Pedido</button>
-  <button type="button" data-cc-nav="conta" onclick="alternarOpcaoMesa('conta')"><svg class="cc-nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20"></path><path d="M17 6.5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path></svg>Minha Conta</button>
-  <button type="button" data-cc-nav="avaliar" onclick="alternarOpcaoMesa('avaliar')"><svg class="cc-nav-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1L3.2 9.5l6.1-.9L12 3Z"></path></svg>Avaliação</button>
+  <button type="button" data-cc-nav="cardapio" onclick="alternarOpcaoMesa('cardapio')" class="active"><img class="cc-nav-ic" src="./icone-cardapio.png" alt="">Restaurantes</button>
+  <button type="button" data-cc-nav="pedidos" onclick="alternarOpcaoMesa('pedidos')"><img class="cc-nav-ic" src="./icone-rapido.png" alt="">Meu Pedido</button>
+  <button type="button" data-cc-nav="conta" onclick="alternarOpcaoMesa('conta')"><img class="cc-nav-ic" src="./icone-preco.png" alt="">Minha Conta</button>
+  <button type="button" data-cc-nav="avaliar" onclick="alternarOpcaoMesa('avaliar')"><img class="cc-nav-ic" src="./icone-estrela.png" alt="">Avaliação</button>
 <button class="fixed z-50 bg-red-600 text-white rounded-full shadow-2xl flex items-center justify-center active:scale-90 transition-transform" id="cc-fab-chamar-garcom" style="right: 18px; bottom: calc(78px + env(safe-area-inset-bottom)); width: 56px; height: 56px; display: none;" onclick="ccChamarGarcomCartao();ccChamarAtendenteFilaBalcao()" title="Chamar Atendente">
 <span class="text-2xl">🛎️</span>
 </button></nav>
@@ -16881,10 +16888,11 @@ function ccAplicarIconesAbasCliente() {
   if (!nav) return;
   nav.querySelectorAll("button[data-cc-nav]").forEach(btn => {
     const chave = btn.getAttribute("data-cc-nav");
-    const url = mapa[chave];
+    const DOURADOS = { cardapio: "./icone-cardapio.png", pedidos: "./icone-rapido.png", conta: "./icone-preco.png", avaliar: "./icone-estrela.png" };
+    const url = DOURADOS[chave] || mapa[chave];
     if (!url) return;
     const iconeAtual = btn.querySelector(".cc-nav-ic");
-    if (!iconeAtual || (iconeAtual.tagName === "IMG" && iconeAtual.src === url)) return;
+    if (!iconeAtual || (iconeAtual.tagName === "IMG" && iconeAtual.getAttribute("src") === url)) return;
     const img = document.createElement("img");
     img.className = "cc-nav-ic";
     img.src = url;
@@ -29118,6 +29126,7 @@ document.addEventListener('keydown',function(e){if(e.key==='Escape')document.que
 setInterval(function(){[hotel,fichas].forEach(function(f){try{f()}catch(e){}})},700);
 })();
 </script>
+<style>html body #cc-nav-publica button img.cc-nav-ic{width:30px!important;height:30px!important;object-fit:contain!important;border-radius:0!important}</style>
 <style>#kds-extras-bar{position:fixed!important;left:0;right:0;bottom:0;z-index:40;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px))!important}#view-cozinha{padding-bottom:140px!important}#view-hotelaria #ht-zonas,#view-hotelaria #ht-alerta{display:none!important}body.sir-cliente #rs-adm{display:none!important}</style>
 <script id="cc-gestao-unidades">
 /* Três operações independentes: Atendente, Caixa, Estoque, Reservas. Cada lançamento é UMA linha própria na nuvem. */
@@ -29126,17 +29135,18 @@ var U={sabores:'Sabores de Itapuã',saveiros:'Saveiros & Bar Iguanas',hotel:'Hot
 var LS='cc_gu_v2',db={};try{db=JSON.parse(localStorage.getItem(LS)||'{}')}catch(x){}
 function guarda(){try{localStorage.setItem(LS,JSON.stringify(db))}catch(x){}}
 function emp(){return (window.COOKCONTROL_EMPRESA_ID_ATIVA||(window.COOKCONTROL_CONFIG||{}).empresaId||'iara-beach-hotel-boutique')+':'}
-var T='config_estabelecimento',ocupado=false;
+var T='config_estabelecimento',ocupado=false,refazer=false,ultimoErro='';
 async function sincroniza(){
-  var sb=window._ccSB;if(!sb||ocupado)return;ocupado=true;var antes=JSON.stringify(db);
+  var sb=window._ccSB;if(!sb)return;if(ocupado){refazer=true;return}ocupado=true;var antes=JSON.stringify(db);
   try{
-    for(var id in db)if(db[id]._p){var r=Object.assign({},db[id]);delete r._p;var x=await sb.from(T).upsert({chave:emp()+'gu:'+id,dados:r},{onConflict:'chave'});if(!x.error)delete db[id]._p}
+    for(var id in db)if(db[id]._p){var r=Object.assign({},db[id]);delete r._p;var x=await sb.from(T).upsert({chave:emp()+'gu:'+id,dados:r,atualizado_em:new Date().toISOString()},{onConflict:'chave'});if(!x.error){delete db[id]._p;ultimoErro=''}else{ultimoErro=x.error.message||'erro desconhecido';console.warn('[gestao] envio falhou',id,x.error)}}
     var q={data:[]};for(var de=0;;de+=1000){var pg=await sb.from(T).select('chave,dados').like('chave',emp()+'gu:%').order('chave').range(de,de+999);if(pg.error){q=pg;break}q.data=q.data.concat(pg.data||[]);if((pg.data||[]).length<1000)break}
     if(!q.error)(q.data||[]).forEach(function(l){var id=l.chave.split(':gu:')[1];if(!db[id]||!db[id]._p)db[id]=l.dados});var semMarco=!q.error&&!db.marco;
     var h=await sb.from('historico_geral').select('dados').eq('chave',emp()+'historico').maybeSingle();if(h.data)remoto.h=h.data.dados;
     var p=await sb.from('pagamentos_registros').select('dados').eq('chave',emp()+'pagamentos2').maybeSingle();if(p.data)remoto.p=p.data.dados;
   }catch(x){console.warn('[gestao]',x)}
   ocupado=false;try{if(typeof semMarco!=='undefined'&&semMarco)novo('marco',{u:'geral'},'marco');registraVendas();baixas()}catch(x){console.warn('[baixa]',x)}guarda();if(JSON.stringify(db)!==antes)redesenha(false);
+  if(refazer){refazer=false;sincroniza()}
 }
 function novo(tipo,o,id){id=id||tipo+'_'+Date.now()+'_'+Math.random().toString(36).slice(2,7);db[id]=Object.assign({tipo:tipo,u:uni,d:new Date().toISOString()},o,{_p:1});guarda();sincroniza()}
 function lista(t,u){return Object.keys(db).filter(function(k){return db[k].tipo===t&&db[k].u===(u||uni)&&!db[k].x}).map(function(k){return Object.assign({id:k},db[k])}).sort(function(a,b){return a.d.localeCompare(b.d)})}
@@ -29236,13 +29246,13 @@ reservas:function(){
 registros:function(){
   return inp('apto','Apartamento')+inp('nome','Hóspede')+bt('in','Entrada')+bt('out','Saída')+lista('registro','hotel').reverse().slice(0,60).map(function(x){return ln(e(x.t+' · apto '+x.apto+' · '+x.nome),new Date(x.d).toLocaleString('pt-BR'))}).join('');
 }};
-var NOMES={atend:'Atendente',caixa:'Caixa',estoque:'Estoque',reservas:'Reservas',registros:'Registros'};
+var NOMES={atend:'Atendente',caixa:'Caixa',estoque:'Estoque',reservas:'Reservas',registros:'Registros'},CURTO={sabores:'Sabores',saveiros:'Saveiros',hotel:'Hotelaria'};
 function html(abas){
   var pend=Object.keys(db).filter(function(k){return db[k]._p}).length;
   if(trava){uni=trava;if(uni!=='hotel'&&aba==='registros')aba='atend'}else if(aba==='registros')uni='hotel';
-  return '<div class="nav">'+Object.keys(U).filter(function(k){return !trava||k===trava}).map(function(k){return '<button type="button" data-u="'+k+'"'+(k===uni?' class="on"':'')+'>'+U[k]+'</button>'}).join('')+'</div>'+
+  return '<div class="nav">'+Object.keys(U).filter(function(k){return !trava||k===trava}).map(function(k){return '<button type="button" data-u="'+k+'"'+(k===uni?' class="on"':'')+'>'+(aba==='reservas'?CURTO[k]:U[k])+'</button>'}).join('')+'</div>'+
   '<div class="nav">'+abas.map(function(k){return '<button type="button" data-t="'+k+'"'+(k===aba?' class="on"':'')+'>'+NOMES[k]+'</button>'}).join('')+'</div>'+
-  '<small>'+(!window._ccSB?'⚠ Sem conexão com a nuvem':pend?'⚠ '+pend+' lançamento(s) aguardando envio':'☁ Gravado na nuvem')+'</small><h3>'+NOMES[aba]+' · '+U[uni]+'</h3>'+TELAS[aba]();
+  '<small>'+(!window._ccSB?'⚠ Sem conexão com a nuvem':pend?'⚠ '+pend+' lançamento(s) aguardando envio'+(ultimoErro?' — '+e(ultimoErro):''):'☁ Gravado na nuvem')+'</small><h3>'+NOMES[aba]+' · '+U[uni]+'</h3>'+TELAS[aba]();
 }
 var CSS='.gu{padding:10px 12px 40px;color:#0f2340;max-width:640px;margin:auto}.gu .nav{display:flex;gap:6px;margin-bottom:6px}.gu .nav button{flex:1}.gu button{border:2px solid #0f2340;background:#fff;color:#0f2340;border-radius:10px;padding:8px;font-weight:800;margin:2px}.gu button.on{background:#0f2340;color:#fff}.gu input,.gu select{width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:10px;margin:3px 0;background:#fff;color:#0f2340}.gu .gl{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid #e2e8f0}.gu .card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:10px;margin:6px 0}.gu .tag{display:inline-block;background:#fde68a;border-radius:999px;padding:4px 10px;margin:2px;font-weight:800}.gu .grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(62px,1fr));gap:4px}';
 var VIEWS={'view-atendente':['atend','reservas'],'view-caixa':['caixa'],'view-estoque2':['estoque'],'cc-gu':['atend','reservas','caixa','estoque','registros']};
@@ -29276,7 +29286,13 @@ function clique(ev){
   else if(a==='sangria'){if(!(n>0))return;novo('sangria',{v:n,obs:v('obs')})}
   else if(a==='fechar'){var t=soma(vendas().filter(function(z){return dia(z.d)===hj})),s=soma(lista('sangria').filter(function(z){return dia(z.d)===hj}));novo('fecho',{dia:hj,liq:t-s},'fecho_'+uni+'_'+hj)}
   else if(a==='ent'||a==='sai'){if(!v('item')||!(n>0))return;novo('mov',{item:v('item'),q:a==='ent'?n:-n})}
-  else if(a==='res'){if(!v('nome')||!v('data'))return;if(lista('reserva').some(function(r){return r.num===v('num')&&r.data===v('data')&&r.hora===v('hora')}))return alert('Já existe reserva nesse horário.');novo('reserva',{num:v('num'),nome:v('nome'),data:v('data'),hora:v('hora')})}
+  else if(a==='res'){if(!v('nome')||!v('data'))return;var rn=v('num'),rd=v('data'),rh=v('hora'),rid='rs_'+uni+'_'+String(rn).replace(/[^\w-]/g,'')+'_'+rd+'_'+rh.replace(':','');
+    if(lista('reserva').some(function(r){return r.num===rn&&r.data===rd&&r.hora===rh}))return alert('Já existe reserva nesse horário.');
+    var rnome=v('nome'),ru=uni,sb0=window._ccSB;
+    (async function(){var ocup=false;
+      if(sb0){try{var q=await sb0.from(T).select('dados').eq('chave',emp()+'gu:'+rid).maybeSingle();ocup=!!(q.data&&q.data.dados&&!q.data.dados.x)}catch(x){}}
+      if(ocup){alert('Já existe reserva nesse horário (feita em outro aparelho).');sincroniza();return}
+      var ant=uni;uni=ru;novo('reserva',{num:rn,nome:rnome,data:rd,hora:rh},rid);uni=ant;redesenha(true)})();return}
   else if(a==='cancela')apaga(x);
   else if(a==='in'||a==='out'){if(!v('apto'))return;var st=window.DEVILLE_HT&&DEVILLE_HT.estado();if(!st||quartos().map(String).indexOf(v('apto'))<0)return alert('Apartamento não encontrado.');st[v('apto')]=a==='in'?'occ':'limp';novo('registro',{u:'hotel',t:a==='in'?'Entrada':'Saída',apto:v('apto'),nome:v('nome')})}
   else if(a==='faixa'){var de=+v('de'),ate=+v('ate');if(!(de>0&&ate>=de&&ate-de<300))return;var o=faixa(uni==='sabores'?'saveiros':'sabores');if(de<=o[1]&&ate>=o[0])return alert('Essas mesas já são do outro restaurante ('+o[0]+' a '+o[1]+').');novo('faixa',{de:de,ate:ate},'faixa_'+uni)}
@@ -29299,8 +29315,17 @@ setInterval(function(){
   if(cliente())return;
   var h=document.getElementById('view-hotelaria');
   if(h&&!h.querySelector(':scope>.gu-bar')){var d=document.createElement('div');d.className='gu-bar';d.style.cssText='display:flex;gap:8px;padding:10px';[['📒 Registros','registros'],['📅 Reservados','reservas'],['🛎️ Atendente · Caixa · Estoque','atend']].forEach(function(c){var b=document.createElement('button');b.type='button';b.textContent=c[0];b.style.cssText='flex:1;padding:12px;border-radius:12px;border:0;background:#0f2340;color:#fff;font-weight:800';b.onclick=function(){abrir(c[1],'hotel')};d.appendChild(b)});h.insertBefore(d,h.firstChild)}
-  try{aptos()}catch(x){}redesenha(false);if(++tique%8===0)sincroniza();
+  try{aptos()}catch(x){}redesenha(false);if(++tique%4===0)sincroniza();
 },1000);
+var rt=null;
+function escuta(){
+  var sb=window._ccSB;if(!sb||rt)return;
+  try{rt=sb.channel('gu-'+emp()).on('postgres_changes',{event:'*',schema:'public',table:T},function(pl){
+    var l=pl.new;if(!l||!l.chave||l.chave.indexOf(emp()+'gu:')!==0||!l.dados)return;
+    var id=l.chave.split(':gu:')[1];if(db[id]&&db[id]._p)return;
+    db[id]=l.dados;guarda();try{aptos()}catch(x){}redesenha(false)}).subscribe()}catch(x){rt=null;console.warn('[gestao] realtime',x)}
+}
+setInterval(escuta,3000);
 function reservas(){uni=trava||'hotel';abrir('reservas');var o=document.getElementById('cc-gu');o.dataset.so='reservas';o.style.zIndex=2147482000;redesenha(true)}
 window.ccGestao={reservas:reservas,abrir:abrir,sincroniza:sincroniza};
 })();
