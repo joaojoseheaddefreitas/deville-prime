@@ -475,7 +475,7 @@ window.COOKCONTROL_CONFIG = {
         _gateOff();
         return;
       }
-      _sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+      _sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY); window._ccSB = _sb;
       _online = true;
       console.log("[Sync] ✅ Supabase conectado:", SUPABASE_URL);
       // Nuvem primeiro: mídias (logo/banner/abas/fotos) já salvas no Supabase nunca são sobrescritas por um aparelho/deploy "zerado".
@@ -581,6 +581,20 @@ window.COOKCONTROL_CONFIG = {
     var tabela = SYNC_MAP[key];
     if (!tabela) return;
     try {
+      if (key === "historico" || key === "pagamentos2" || key === "fechamentos") {
+        try {
+          var rm = await _sb.from(tabela).select("dados").eq("chave", _chaveNs(key)).maybeSingle();
+          var rd = rm && rm.data && rm.data.dados;
+          if (rd) {
+            if (Array.isArray(val) && Array.isArray(rd)) {
+              var m = new Map(), id = function(x){ return x && x.id != null ? "i" + x.id : JSON.stringify(x); };
+              rd.forEach(function(x){ m.set(id(x), x); });
+              val.forEach(function(x){ var o = m.get(id(x)); m.set(id(x), o && o.contaFechada && !x.contaFechada ? o : x); });
+              val = Array.from(m.values());
+            } else if (!Array.isArray(val) && !Array.isArray(rd)) val = Object.assign({}, rd, val);
+          }
+        } catch (eJ) { console.warn("[Sync] juncao:", eJ); }
+      }
       if (key === "pedidosCozinha_v1" && typeof window.ccMesclarAntesDoPush === "function") {
         try { val = await window.ccMesclarAntesDoPush(key, val, _sb, _chaveNs(key), tabela); } catch (eM) { console.warn("[Sync] mescla falhou:", eM && eM.message); }
       }
@@ -3687,18 +3701,14 @@ function renderNav() {
   const clienteAtivo = (typeof ccModoClienteAtivo === "function") && ccModoClienteAtivo();
   const FOTOS_FIXAS_CATEGORIA = (typeof config !== "undefined" && config && config.categoriaFotos) || {}; // fotos das categorias vêm da nuvem (config.categoriaFotos); sem elas, usa a foto do primeiro item ativo
   const fotoCategoria = (catId) => {
+    if (FOTOS_FIXAS_CATEGORIA[catId]) return FOTOS_FIXAS_CATEGORIA[catId];   // foto escolhida à mão manda
     const rest = (window.CCAbas && window.CCDados) ? CCDados.ID[CCAbas.rest] : "";
     const busca = (catId === "all") ? categorias : categorias.filter(c => c.id === catId);
-    const esc = ((typeof config !== "undefined" && config && config.fotoAbas) || {})[(rest || "sabores") + ":" + catId];   // escolha feita no Admin
-    if (esc && esc.foto) return esc.foto;
-    if (esc && esc.item) {
-      for (const c of categorias) { const x = (c.itens || []).find(i => String(i.id) === String(esc.item)); if (x && x.img && x.ativo !== false) return x.img; }
-    }
     for (const c of busca) {
       const it = (c.itens || []).find(i => i && i.img && i.ativo !== false && !/sem-foto/.test(i.img) && (!rest || CCDados.itemRest(i) === rest));
       if (it) return it.img;
     }
-    return null;
+    return FOTOS_FIXAS_CATEGORIA[catId] || null;
   };
   const mk = (icon, nome, id) => {
     const b = document.createElement("button");
@@ -25542,7 +25552,7 @@ window.DEVILLE_GASTRO_FOTOS={sabores:[window.CC_F[1], window.CC_F[2], window.CC_
       if(typeof config==='undefined'||!config||typeof salvar!=='function')return;
       if(config.gastroFotos===MARCA)return;
       var S=F.sabores||[],V=F.saveiros||[];
-      
+      config.categoriaFotos={entradas:S[0],pratos:S[1],sobremesas:S[2],petiscos:V[0],bebidas:F.bar};
       
       
       var vel=S.concat(V,[F.bar]);if(Array.isArray(config.bannerRot)&&config.bannerRot.every(function(u){return vel.indexOf(u)>=0}))delete config.bannerRot;
@@ -26365,10 +26375,10 @@ function abrir(){css();var o=$('#rs-ov');if(o)o.remove();S.step='menu';o=documen
    if(S.pkg==='3'){var L=livres(),n=Math.ceil(S.pes/2);if(L[S.tp].length<n){var f=['L','S','E','M'].filter(function(k){return L[k].length>=n})[0];if(f)S.tp=f}}
    S.step='res';draw()}});
  draw()}
-function fab(){var f=$('#rs-fab');if(f)f.remove();var v=$('#view-hotelaria .ht-bar');if(v&&!$('#rs-hb')){css();var b=document.createElement('button');b.id='rs-hb';b.type='button';b.className='ht-b';b.textContent='🛎️ Reservas & Pacotes (demo)';b.onclick=abrir;v.prepend(b)}
+function fab(){var f=$('#rs-fab');if(f)f.remove();var v=$('#view-hotelaria .ht-bar'),o=$('#rs-hb');if(o&&!o.onclick)o.remove();if(v&&!$('#rs-hb')){css();var b=document.createElement('button');b.id='rs-hb';b.type='button';b.className='ht-b';b.textContent='🛎️ Reservas & Pacotes (demo)';b.onclick=abrir;v.prepend(b)}
 try{if(new URLSearchParams(location.search).get('reservas')==='1'&&!window.__rsAuto&&document.body){window.__rsAuto=1;css();abrir()}}catch(e){}}
 function lnk(){try{return (typeof window.ccOrigemSite==='function'?window.ccOrigemSite():location.origin)+'/?role=cliente&reservas=1'}catch(e){return location.origin+'/?role=cliente&reservas=1'}}
-function adm(){var v=$('#view-admin');if(!v||$('#rs-adm'))return;var c=cfg(),d=document.createElement('div');d.id='rs-adm';d.className='admin-card mb-4';
+function adm(){var v=$('#view-admin'),o=$('#rs-adm'),k=o&&o.querySelector('#rs-sv');if(k&&!k.onclick)o.remove();if(!v||$('#rs-adm'))return;var c=cfg(),d=document.createElement('div');d.id='rs-adm';d.className='admin-card mb-4';
  var fld=function(id,l,val,ty){return '<label style="display:block;font-size:.75rem;font-weight:700;margin-top:6px">'+l+'<input id="'+id+'" type="'+(ty||'text')+'" value="'+esc(val)+'" style="width:100%;border:1px solid #d1d5db;border-radius:10px;padding:8px;font-size:.85rem"></label>'};
  d.innerHTML='<h3 style="font-weight:900;font-size:1rem;color:#0f2340;margin:0 0 4px">🤖 Assistente 24h & Pacotes</h3><p style="font-size:.75rem;color:#6b7280;margin:0 0 6px">Botão de reservas do hóspede. O valor é calculado aqui e a reserva segue para o WhatsApp da Recepção.</p>'+fld('rs-wa','WhatsApp de destino (com 55 e DDD)',c.wa)+fld('rs-px','Chave Pix do hotel',c.pix)+fld('rs-n1','Nome do pacote 1',c.pk1.n)+fld('rs-d1','Descrição do pacote 1 (vazio = texto padrão)',c.pk1.d)+fld('rs-p1','Preço do pacote 1 (por suíte, R$)',c.pk1.p,'number')+fld('rs-n2','Nome do pacote 2',c.pk2.n)+fld('rs-d2','Descrição do pacote 2 (vazio = texto padrão)',c.pk2.d)+fld('rs-p2','Preço do Day Use (por pessoa, R$)',c.pk2.p,'number')+fld('rs-n3','Nome da diária avulsa',c.pk3.n)+fld('rs-d3','Descrição da diária avulsa (opcional)',c.pk3.d)+'<div style="font-size:.75rem;font-weight:800;margin-top:8px">Diária avulsa (R$)</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">'+fld('rs-dS','Standard',c.di.S,'number')+fld('rs-dL','Luxo',c.di.L,'number')+fld('rs-dE','Executiva',c.di.E,'number')+fld('rs-dM','Master',c.di.M,'number')+'</div><p style="font-size:.72rem;color:#6b7280;margin:8px 0 0">Link direto do assistente (para Instagram, site ou WhatsApp):<br><b style="word-break:break-all">'+esc(lnk())+'</b></p><button type="button" id="rs-ts" style="margin-top:10px;width:100%;padding:10px;border:2px solid #0b3d2e;border-radius:10px;background:#fff;color:#0b3d2e;font-weight:800">🧪 Testar Assistente 24h</button><button type="button" id="rs-sv" style="margin-top:10px;width:100%;padding:10px;border:0;border-radius:10px;background:#0f2340;color:#fff;font-weight:800">Salvar</button>';
  v.appendChild(d);var g=function(i){return d.querySelector('#'+i).value};
@@ -26450,7 +26460,7 @@ r.forEach(function(n){try{new window.QRCode(document.getElementById('rq'+n),{tex
 o.addEventListener('click',function(e){var b=e.target.closest('button');if(!b)return;if(b.id==='rc-cl')o.remove();if(b.id==='rc-pr')window.print();if(b.dataset.p1){var cd=b.closest('.rc-qc');cd.classList.add('only');document.body.classList.add('rc-one');window.print();setTimeout(function(){cd.classList.remove('only');document.body.classList.remove('rc-one')},500)}})}
 function pclose(){var pn=$('#ht-pan');if(!pn||!pn.children.length||pn.querySelector('#rc-pclose'))return;var cb=document.createElement('button');cb.id='rc-pclose';cb.type='button';cb.className='ht-b p';cb.textContent='✕ Fechar';cb.setAttribute('aria-label','Fechar detalhes');cb.style.cssText='display:block;margin:0 0 8px auto;padding:8px 16px;font-weight:800';cb.onclick=function(){var t=$('.ht-room[aria-pressed=true]');if(t)t.click();else pn.innerHTML=''};pn.insertBefore(cb,pn.firstChild)}
 function eqp(){return !new URLSearchParams(location.search).get('mesa')&&!aptoUrl()}
-function btns(){var v=$('#view-hotelaria .ht-bar');if(v&&!$('#rc-b1')){var a=document.createElement('button');a.id='rc-b1';a.className='ht-b p';a.textContent='🛎️ Painel da Recepção';a.onclick=painel;var g=document.createElement('button');g.id='rc-b2';g.className='ht-b';g.textContent='📱 Ver como hóspede';g.onclick=guest;v.prepend(g);v.prepend(a)}
+function btns(){var v=$('#view-hotelaria .ht-bar'),o1=$('#rc-b1');if(o1&&!o1.onclick){o1.remove();var o2=$('#rc-b2');if(o2)o2.remove()}if(v&&!$('#rc-b1')){var a=document.createElement('button');a.id='rc-b1';a.className='ht-b p';a.textContent='🛎️ Painel da Recepção';a.onclick=painel;var g=document.createElement('button');g.id='rc-b2';g.className='ht-b';g.textContent='📱 Ver como hóspede';g.onclick=guest;v.prepend(g);v.prepend(a)}
 var av=$('#view-admin');if(av&&!$('#rc-adm')){var ca=document.createElement('div');ca.id='rc-adm';ca.className='admin-card mb-4';ca.innerHTML='<h3 style="font-weight:900;font-size:1rem;color:#0f2340;margin:0 0 4px">🏨 QRs dos apartamentos</h3><p style="font-size:.75rem;color:#6b7280;margin:0 0 8px">Cada apartamento tem seu QR. O hotel imprime e cola no quarto. Imprima um por vez ou todos de uma vez.</p><button type="button" style="width:100%;padding:10px;border:0;border-radius:10px;background:#0f2340;color:#fff;font-weight:800">Abrir QRs dos apartamentos</button>';ca.querySelector('button').onclick=qrs;av.appendChild(ca)}
 var exq=$('#rc-adm');if(exq){var bq=exq.querySelector('button');if(bq&&!bq.__ccQ){bq.__ccQ=1;bq.onclick=qrs;bq.textContent='📥 Baixar QR dos Quartos'}}
 pclose();
@@ -27195,9 +27205,10 @@ body #items-wrap .img-box img.card-img.cc-contain{object-fit:contain!important;b
 <script id="cc-kds-restaurante">
 /* Painel ÚNICO da Cozinha: cada pedido ganha a etiqueta do restaurante de origem + filtro interno (Todos / Sabores / Saveiros). Não cria painel novo. */
 (function(){
-  var NOME={1:'Sabores de Itapuã',2:'Saveiros & Bar Iguanas'},COR={1:['#fef3c7','#92400e'],2:['#cffafe','#155e75']},F=0;
+  var NOME={1:'Sabores de Itapuã',2:'Saveiros & Bar Iguanas',3:'Quarto'},COR={1:['#fef3c7','#92400e'],2:['#cffafe','#155e75'],3:['#ede9fe','#5b21b6']},F=0;
   function rest(p){
     if(p){
+      if(/^Q/i.test(String(p.mesa)))return 3;
       var r=p.restaurante||p.loja;
       if(r!=null&&r!==''){ if(/saveiros|iguana/i.test(String(r))||Number(r)===2)return 2; return 1; }
       if(p.modo_preco==='praia')return 2;
@@ -27207,7 +27218,7 @@ body #items-wrap .img-box img.card-img.cc-contain{object-fit:contain!important;b
   function pedido(id){try{return (typeof pedidosCozinha!=='undefined'?pedidosCozinha:[]).filter(function(x){return String(x.id)===String(id)})[0]}catch(e){return null}}
   function tag(){
     var w=document.getElementById('kds-cards-wrap');if(!w)return;
-    var n={1:0,2:0};
+    var n={1:0,2:0,3:0};
     Array.prototype.forEach.call(w.querySelectorAll('.kds-card'),function(c){
       var r=Number(c.getAttribute('data-rest'))||0;
       if(!r){
@@ -27222,8 +27233,8 @@ body #items-wrap .img-box img.card-img.cc-contain{object-fit:contain!important;b
     if(!bar){bar=document.createElement('div');bar.id='kds-rest-filtro';bar.style.cssText='display:flex;gap:8px;flex-wrap:wrap;margin:0 0 10px';
       bar.addEventListener('click',function(e){var b=e.target.closest('button[data-f]');if(!b)return;F=Number(b.getAttribute('data-f'));tag()});
       w.parentNode.insertBefore(bar,w)}
-    var tot=n[1]+n[2];
-    bar.innerHTML=[[0,'Todos ('+tot+')'],[1,NOME[1]+' ('+n[1]+')'],[2,NOME[2]+' ('+n[2]+')']].map(function(x){
+    var tot=n[1]+n[2]+n[3];
+    bar.innerHTML=[[0,'Todos ('+tot+')'],[1,NOME[1]+' ('+n[1]+')'],[2,NOME[2]+' ('+n[2]+')'],[3,'Quartos ('+n[3]+')']].map(function(x){
       var on=F===x[0];return '<button type="button" data-f="'+x[0]+'" style="border:0;border-radius:999px;padding:6px 14px;font-weight:800;font-size:.75rem;cursor:pointer;background:'+(on?'#0f2340':'#e2e8f0')+';color:'+(on?'#fff':'#0f2340')+'">'+x[1]+'</button>'}).join('');
   }
   function boot(){var w=document.getElementById('kds-cards-wrap');if(!w)return;tag();new MutationObserver(function(){tag()}).observe(w,{childList:true})}
@@ -29071,39 +29082,200 @@ if(q.get('mesa')||q.get('quarto')||q.get('restaurante')||q.get('role')==='client
 })();
 
 </script>
-<script id="cc-foto-abas">
-/* Admin → Fotos das abas: escolher um prato ou enviar uma foto, por restaurante */
+<script id="cc-ajustes-internos">
+/* Só área logada: nada daqui roda no modo cliente */
 (function(){'use strict';
-var NOMES={entradas:'Entradas',pratos:'Pratos',sobremesas:'Sobremesas',bebidas:'Bebidas',petiscos:'Petiscos'},rest='sabores';
-function esc(t){return String(t==null?'':t).replace(/[&<>"']/g,function(c){return '&#'+c.charCodeAt(0)+';'})}
-function grava(cat,v){if(!config.fotoAbas)config.fotoAbas={};var k=rest+':'+cat;if(v)config.fotoAbas[k]=v;else delete config.fotoAbas[k];salvar('config',config);render();desenha();toast('✅ Foto da aba atualizada')}
-function desenha(){
-  var d=document.getElementById('cc-fa');if(!d)return;var m=config.fotoAbas||{};
-  d.innerHTML='<h3 style="font-weight:900;color:#0f2340">🖼️ Fotos das abas</h3><select class="input-base" data-r><option value="sabores">Sabores de Itapuã</option><option value="saveiros">Saveiros &amp; Bar Iguanas</option></select>'+
-  Object.keys(NOMES).map(function(id){
-    var c=categorias.filter(function(x){return x.id===id})[0],its=((c&&c.itens)||[]).filter(function(i){return i.img&&i.ativo!==false&&CCDados.itemRest(i)===rest});
-    var v=m[rest+':'+id]||{};if(!its.length&&!v.foto)return '';
-    return '<div style="margin-top:10px"><b style="font-size:.8rem">'+NOMES[id]+'</b><select class="input-base" data-c="'+id+'"><option value="">Automática (1º item)</option>'+(v.foto?'<option value="_f" selected>Foto enviada</option>':'')+
-      its.map(function(i){return '<option value="'+esc(i.id)+'"'+(String(v.item)===String(i.id)?' selected':'')+'>'+esc(i.nome)+'</option>'}).join('')+
-      '</select><input type="file" accept="image/*" data-u="'+id+'" style="font-size:.75rem;margin-top:4px"></div>'}).join('');
-  d.querySelector('[data-r]').value=rest;
-}
-function mudou(e){
-  var t=e.target;
-  if(t.hasAttribute('data-r')){rest=t.value;desenha()}
-  else if(t.dataset.c){if(t.value!=='_f')grava(t.dataset.c,t.value?{item:t.value}:null)}
-  else if(t.dataset.u&&t.files&&t.files[0]){
-    var r=new FileReader();r.onload=function(){var im=new Image();im.onload=function(){var k=Math.min(1,700/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);grava(t.dataset.u,{foto:c.toDataURL('image/jpeg',.72)})};im.src=r.result};r.readAsDataURL(t.files[0]);
+function cliente(){return /cc-modo-cliente|cc-restrito|cc-link-cliente|sir-cliente/.test(document.body.className)||/[?&](quarto|apto|mesa)=/.test(location.search)}
+/* 1 ─ Hotelaria: sem mesas de restaurante; CAIRO em destaque */
+function hotel(){
+  var h=document.getElementById('view-hotelaria');if(!h||cliente())return;
+  ['ht-zonas','ht-alerta'].forEach(function(id){var e=document.getElementById(id);if(e&&e.style.display!=='none')e.style.display='none'});
+  var c=document.getElementById('rs-adm');
+  if(c&&!h.contains(c)){
+    var t=c.querySelector('h3');if(t)t.textContent='🤖 CAIRO — Central Inteligente 24h';
+    c.style.cssText+=';margin:12px;border:3px solid #c9a227;border-radius:16px;background:#fff;padding:14px';
+    var ref=document.getElementById('ht-pan');if(ref)ref.parentNode.insertBefore(c,ref);else h.appendChild(c);
   }
 }
-var ult='';
-setInterval(function(){try{
-  var v=document.getElementById('view-admin');if(!v)return;var d=document.getElementById('cc-fa');
-  if(d&&!d.__cc){d.remove();d=null}
-  if(!d){d=document.createElement('div');d.id='cc-fa';d.className='admin-card mb-4';d.__cc=1;d.addEventListener('change',mudou);v.insertBefore(d,v.children[1]||null);ult=''}
-  var a=JSON.stringify([config.fotoAbas,categorias.map(function(c){return (c.itens||[]).map(function(i){return [i.id,i.nome,!!i.img]})})]);
-  if(a!==ult){ult=a;desenha()}
-}catch(e){}},1500);
+/* 3 ─ Ficha técnica: sempre há como voltar */
+var IDS='#modal-ficha-crud,#_fichas_modal,[id*="ficha" i][style*="fixed"],[id*="Ficha"][style*="fixed"]';
+function fichas(){
+  Array.from(document.querySelectorAll(IDS+',#_modal_gen')).filter(function(m){return m.id!=='_modal_gen'||/Custo\/por/.test(m.textContent)}).forEach(function(m){
+    if(m.querySelector(':scope>.cc-voltar'))return;
+    var b=document.createElement('button');b.type='button';b.className='cc-voltar';b.textContent='← Voltar';
+    b.style.cssText='position:fixed;left:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:2147483000;padding:14px 22px;border:0;border-radius:999px;background:#0f2340;color:#fff;font-weight:900';
+    b.onclick=function(){m.remove();document.body.style.overflow=''};m.appendChild(b)});
+}
+document.addEventListener('keydown',function(e){if(e.key==='Escape')document.querySelectorAll(IDS).forEach(function(m){m.remove()})});
+setInterval(function(){[hotel,fichas].forEach(function(f){try{f()}catch(e){}})},700);
 })();
 </script>
+<style>#kds-extras-bar{position:fixed!important;left:0;right:0;bottom:0;z-index:40;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px))!important}#view-cozinha{padding-bottom:90px!important}</style>
+<script id="cc-gestao-unidades">
+/* Três operações independentes: Atendente, Caixa, Estoque, Reservas. Cada lançamento é UMA linha própria na nuvem. */
+(function(){'use strict';
+var U={sabores:'Sabores de Itapuã',saveiros:'Saveiros & Bar Iguanas',hotel:'Hotelaria'},uni='sabores',aba='atend',antigo={},remoto={h:null,p:null};
+var LS='cc_gu_v2',db={};try{db=JSON.parse(localStorage.getItem(LS)||'{}')}catch(x){}
+function guarda(){try{localStorage.setItem(LS,JSON.stringify(db))}catch(x){}}
+function emp(){return (window.COOKCONTROL_EMPRESA_ID_ATIVA||(window.COOKCONTROL_CONFIG||{}).empresaId||'iara-beach-hotel-boutique')+':'}
+var T='config_estabelecimento',ocupado=false;
+async function sincroniza(){
+  var sb=window._ccSB;if(!sb||ocupado)return;ocupado=true;var antes=JSON.stringify(db);
+  try{
+    for(var id in db)if(db[id]._p){var r=Object.assign({},db[id]);delete r._p;var x=await sb.from(T).upsert({chave:emp()+'gu:'+id,dados:r},{onConflict:'chave'});if(!x.error)delete db[id]._p}
+    var q=await sb.from(T).select('chave,dados').like('chave',emp()+'gu:%').order('chave',{ascending:false}).limit(1000);
+    if(!q.error)(q.data||[]).forEach(function(l){var id=l.chave.split(':gu:')[1];if(!db[id]||!db[id]._p)db[id]=l.dados});var semMarco=!q.error&&!db.marco;
+    var h=await sb.from('historico_geral').select('dados').eq('chave',emp()+'historico').maybeSingle();if(h.data)remoto.h=h.data.dados;
+    var p=await sb.from('pagamentos_registros').select('dados').eq('chave',emp()+'pagamentos2').maybeSingle();if(p.data)remoto.p=p.data.dados;
+  }catch(x){console.warn('[gestao]',x)}
+  ocupado=false;try{if(typeof semMarco!=='undefined'&&semMarco)novo('marco',{u:'geral'},'marco');baixas()}catch(x){console.warn('[baixa]',x)}guarda();if(JSON.stringify(db)!==antes)redesenha(false);
+}
+function novo(tipo,o,id){id=id||tipo+'_'+Date.now()+'_'+Math.random().toString(36).slice(2,7);db[id]=Object.assign({tipo:tipo,u:uni,d:new Date().toISOString()},o,{_p:1});guarda();sincroniza()}
+function lista(t,u){return Object.keys(db).filter(function(k){return db[k].tipo===t&&db[k].u===(u||uni)&&!db[k].x}).map(function(k){return Object.assign({id:k},db[k])}).sort(function(a,b){return a.d.localeCompare(b.d)})}
+function apaga(id){db[id].x=1;db[id]._p=1;guarda();sincroniza()}
+function e(t){return String(t==null?'':t).replace(/[&<>"']/g,function(c){return '&#'+c.charCodeAt(0)+';'})}
+function R(v){return 'R$ '+(Number(v)||0).toFixed(2).replace('.',',')}
+function dia(d){var x=new Date(d||Date.now());return x.getFullYear()+'-'+('0'+(x.getMonth()+1)).slice(-2)+'-'+('0'+x.getDate()).slice(-2)}
+function br(d){return String(d).split('-').reverse().join('/')}
+function restItem(i){var x=null;categorias.some(function(c){return (x=(c.itens||[]).find(function(y){return String(y.id)===String(i.id)||y.nome===i.nome}))});return x?CCDados.itemRest(x):'sabores'}
+function quarto(m){return /^Q/i.test(String(m))}
+function faixa(u){var f=lista('faixa',u||uni)[0];return f?[f.de,f.ate]:((u||uni)==='sabores'?[1,20]:[21,80])}
+function mesas(){var f=faixa(),a=[];for(var n=f[0];n<=f[1];n++)a.push(n);return a}
+function quartos(){return ((window.DEVILLE_HT||{}).ROOMS||[]).map(function(r){return r.n})}
+function meusItens(p){var it=p.itens||[];if(uni==='hotel')return quarto(p.mesa)?it:[];return quarto(p.mesa)?[]:it.filter(function(i){return restItem(i)===uni})}
+function juntaH(){var m={};(remoto.h||[]).concat(historico||[]).forEach(function(h){var o=m[h.id];if(!(o&&o.contaFechada&&!h.contaFechada))m[h.id]=h});return Object.values(m)}
+function vendas(){
+  if(uni==='hotel')return juntaH().filter(function(h){return quarto(h.mesa)&&!(h.contaApto&&!h.contaFechada)}).map(function(h){return{d:h.contaEm||h.data,v:+h.total||0,m:h.contaMet||h.pag||''}});
+  var out=[];Object.values(Object.assign({},remoto.p||{},pagamentos2||{})).forEach(function(p){
+    if(!p||quarto(p.mesa)||(p.status&&p.status!=='pago'))return;var tot=0,meu=0;
+    (p.itens||[]).forEach(function(i){var v=(+i.preco||0)*(+i.q||+i.qtd||+i.quantidade||1);tot+=v;if(restItem(i)===uni)meu+=v});
+    var f;if(tot)f=meu/tot;else{var n=parseInt(p.mesa,10),r=faixa();f=(n>=r[0]&&n<=r[1])?1:0}
+    if(f>0)out.push({d:p.data,v:(+p.valor||0)*f,m:p.metodo||''})});
+  return out;
+}
+function baixas(){
+  var m=lista('marco','geral')[0];if(!m)return;
+  var todos={};juntaH().concat(pedidosCozinha||[]).forEach(function(p){if(p&&p.id!=null)todos[p.id]=Object.assign({},todos[p.id],p)});
+  Object.keys(todos).forEach(function(id){
+    var p=todos[id];if(!p.data||p.data<m.d)return;
+    var por={};(p.itens||[]).forEach(function(i){var u=quarto(p.mesa)?'hotel':restItem(i);(por[u]=por[u]||[]).push(i)});
+    Object.keys(por).forEach(function(u){
+      var rid='bx_'+id+'_'+u,r=db[rid];
+      if(/cancel/i.test(p.status||'')){if(r&&!r.x)apaga(rid);return}
+      if(r||p.status==='aguardando_pagamento')return;
+      var usa=[],sem=[];
+      por[u].forEach(function(i){
+        var f=(typeof getFicha==='function'&&getFicha(i.id))||[],q=+i.q||+i.qtd||+i.quantidade||1;
+        if(!f.length)sem.push(i.nome);
+        f.forEach(function(g){var n=insumos.find(function(z){return z.id===g.insId});if(n)usa.push({item:n.nome,q:g.qtd*q})});
+      });
+      novo('baixa',{u:u,d:p.data,usa:usa,sem:sem},rid);
+    });
+  });
+}
+function soma(l){return l.reduce(function(a,x){return a+(+x.v||0)},0)}
+function ln(a,b){return '<div class="gl"><span>'+a+'</span><b>'+b+'</b></div>'}
+function inp(id,ph,t){return '<input data-f="'+id+'" placeholder="'+ph+'" type="'+(t||'text')+'">'}
+function bt(a,t,x){return '<button type="button" data-a="'+a+'"'+(x!=null?' data-x="'+e(x)+'"':'')+'>'+t+'</button>'}
+var TELAS={
+atend:function(){
+  var ped=(pedidosCozinha||[]).filter(function(p){return p.status!=='entregue'&&p.status!=='cancelado'&&meusItens(p).length});
+  var h='',ms=uni==='hotel'?[]:mesas();
+  if(uni!=='hotel'){
+    var ch=[];try{_ccMesasChamandoGarcom.forEach(function(n){if(ms.indexOf(+n)>=0)ch.push(+n)})}catch(x){}
+    var ct=ms.filter(function(n){return mesaStatus[n]==='conta'});
+    h+='<h4>🔔 Chamados</h4>'+(ch.map(function(n){return '<span class="tag">Mesa '+n+'</span>'}).join('')||'<p>Nenhum.</p>')+'<h4>💳 Contas pedidas</h4>'+(ct.map(function(n){return bt('conta','Mesa '+n+' · receber',n)}).join('')||'<p>Nenhuma.</p>');
+  }
+  h+='<h4>🧾 Pedidos ('+ped.length+')</h4>'+(ped.map(function(p){return '<div class="card"><b>'+(quarto(p.mesa)?'Apto '+e(String(p.mesa).slice(1)):'Mesa '+e(p.mesa))+'</b> · '+e(p.status)+'<br>'+meusItens(p).map(function(i){return (+i.q||+i.qtd||+i.quantidade||1)+'× '+e(i.nome)}).join('<br>')+'</div>'}).join('')||'<p>Nenhum pedido aberto.</p>');
+  h+='<h4>QR Codes numerados</h4>'+bt('qr',uni==='hotel'?'🖨️ QR dos apartamentos':'🖨️ QR das mesas '+faixa().join('–'));
+  if(uni!=='hotel')h+='<h4>Posição das mesas</h4><div class="grade">'+ms.map(function(n){var st=mesaStatus[n]||'livre';return '<button type="button" data-a="mesa" data-x="'+n+'" style="background:'+(st==='livre'?'#dcfce7':st==='conta'?'#fecaca':'#fde68a')+'">'+n+'<br><small>'+e(st)+'</small></button>'}).join('')+'</div>'+inp('de','Mesa inicial','number')+inp('ate','Mesa final','number')+bt('faixa','Salvar mesas deste restaurante');
+  return h;
+},
+caixa:function(){
+  var hj=dia(),mes=hj.slice(0,7),V=vendas(),D=V.filter(function(x){return dia(x.d)===hj}),M=V.filter(function(x){return dia(x.d).slice(0,7)===mes});
+  var f=function(re){return soma(D.filter(function(x){return re.test(x.m)}))},din=f(/dinheiro/i),pix=f(/pix/i),car=f(/cart|cred|deb|créd|déb/i);
+  var sg=lista('sangria').filter(function(x){return dia(x.d)===hj}),ts=soma(sg),t=lista('troco').filter(function(x){return dia(x.d)===hj})[0],tr=t?t.v:0,dias={};
+  M.forEach(function(x){var k=dia(x.d);dias[k]=(dias[k]||0)+x.v});
+  return '<h4>Fechamento diário · '+br(hj)+'</h4>'+ln('Troco inicial',R(tr))+ln('Dinheiro',R(din))+ln('Pix',R(pix))+ln('Cartão',R(car))+ln('Outros',R(soma(D)-din-pix-car))+ln('Sangrias','− '+R(ts))+ln('Saldo líquido',R(soma(D)-ts))+ln('Dinheiro na gaveta',R(tr+din-ts))+sg.map(function(x){return ln('Sangria · '+e(x.obs),R(x.v))}).join('')+
+  inp('troco','Troco inicial','number')+bt('troco','Salvar troco')+inp('valor','Valor da sangria','number')+inp('obs','Motivo')+bt('sangria','Registrar sangria')+bt('fechar','✅ Fechar o dia')+
+  '<h4>Fechamento mensal</h4>'+ln('Total do mês',R(soma(M)))+ln('Recebimentos',M.length)+ln('Ticket médio',R(M.length?soma(M)/M.length:0))+Object.keys(dias).sort().map(function(k){return ln(br(k),R(dias[k]))}).join('')+
+  '<h4>Dias fechados</h4>'+(lista('fecho').reverse().map(function(x){return ln(br(x.dia),R(x.liq))}).join('')||'<p>Nenhum.</p>');
+},
+estoque:function(){
+  var sal={},nm={},mv=lista('mov'),bx=lista('baixa'),sem={};
+  var som=function(n,q){var k=String(n).trim().toLowerCase();nm[k]=nm[k]||n;sal[k]=(sal[k]||0)+q};
+  mv.forEach(function(x){som(x.item,x.q)});bx.forEach(function(x){(x.usa||[]).forEach(function(z){som(z.item,-z.q)});(x.sem||[]).forEach(function(n){sem[n]=1})});
+  var un=function(n){var z=(insumos||[]).find(function(i){return i.nome.toLowerCase()===String(n).toLowerCase()});return z&&z.unidade?' '+e(z.unidade):''};
+  var nomes=(insumos||[]).map(function(i){return '<option value="'+e(i.nome)+'">'}).join('');
+  return '<p><b>Baixa automática ligada:</b> cada venda desconta a ficha técnica nesta unidade.</p><h4>Saldo</h4>'+(Object.keys(sal).sort().map(function(k){var v=+sal[k].toFixed(3);return ln(e(nm[k]),'<span style="color:'+(v<0?'#b91c1c':'inherit')+'">'+v+un(nm[k])+'</span>')}).join('')||'<p>Sem lançamentos.</p>')+
+  (Object.keys(sem).length?'<div class="card">⚠ Vendidos sem ficha técnica (não baixam): '+Object.keys(sem).map(e).join(', ')+'</div>':'')+
+  '<h4>Entrada e baixa manual</h4><datalist id="gu-ins">'+nomes+'</datalist><input data-f="item" list="gu-ins" placeholder="Insumo">'+inp('q','Quantidade','number')+bt('ent','＋ Entrada manual')+bt('sai','－ Baixa manual')+
+  '<h4>Baixas por venda</h4>'+bx.slice(-20).reverse().map(function(x){return (x.usa||[]).map(function(z){return ln(br(dia(x.d))+' · '+e(z.item),'−'+(+z.q.toFixed(3)))}).join('')}).join('');
+},
+reservas:function(){
+  var op=(uni==='hotel'?quartos():mesas()).map(function(n){return '<option>'+n+'</option>'}).join(''),rot=uni==='hotel'?'Apto':'Mesa';
+  return '<select data-f="num">'+op+'</select>'+inp('nome','Nome')+inp('data','Data','date')+inp('hora','Hora','time')+bt('res','Reservar '+rot.toLowerCase())+
+  lista('reserva').sort(function(a,b){return (a.data+a.hora).localeCompare(b.data+b.hora)}).map(function(x){return '<div class="card">'+br(x.data)+' '+e(x.hora)+' · '+rot+' '+e(x.num)+' · '+e(x.nome)+' '+bt('cancela','Cancelar',x.id)+'</div>'}).join('');
+},
+registros:function(){
+  return inp('apto','Apartamento')+inp('nome','Hóspede')+bt('in','Entrada')+bt('out','Saída')+lista('registro','hotel').reverse().slice(0,60).map(function(x){return ln(e(x.t+' · apto '+x.apto+' · '+x.nome),new Date(x.d).toLocaleString('pt-BR'))}).join('');
+}};
+var NOMES={atend:'Atendente',caixa:'Caixa',estoque:'Estoque',reservas:'Reservas',registros:'Registros'};
+function html(abas){
+  var pend=Object.keys(db).filter(function(k){return db[k]._p}).length;
+  if(aba==='registros')uni='hotel';
+  return '<div class="nav">'+Object.keys(U).map(function(k){return '<button type="button" data-u="'+k+'"'+(k===uni?' class="on"':'')+'>'+U[k]+'</button>'}).join('')+'</div>'+
+  '<div class="nav">'+abas.map(function(k){return '<button type="button" data-t="'+k+'"'+(k===aba?' class="on"':'')+'>'+NOMES[k]+'</button>'}).join('')+'</div>'+
+  '<small>'+(!window._ccSB?'⚠ Sem conexão com a nuvem':pend?'⚠ '+pend+' lançamento(s) aguardando envio':'☁ Gravado na nuvem')+'</small><h3>'+NOMES[aba]+' · '+U[uni]+'</h3>'+TELAS[aba]();
+}
+var CSS='.gu{padding:10px 12px 40px;color:#0f2340;max-width:640px;margin:auto}.gu .nav{display:flex;gap:6px;margin-bottom:6px}.gu .nav button{flex:1}.gu button{border:2px solid #0f2340;background:#fff;color:#0f2340;border-radius:10px;padding:8px;font-weight:800;margin:2px}.gu button.on{background:#0f2340;color:#fff}.gu input,.gu select{width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:10px;margin:3px 0;background:#fff;color:#0f2340}.gu .gl{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid #e2e8f0}.gu .card{background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:10px;margin:6px 0}.gu .tag{display:inline-block;background:#fde68a;border-radius:999px;padding:4px 10px;margin:2px;font-weight:800}.gu .grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(62px,1fr));gap:4px}';
+var VIEWS={'view-atendente':['atend','reservas'],'view-caixa':['caixa'],'view-estoque2':['estoque'],'cc-gu':['atend','reservas','caixa','estoque','registros']};
+function pinta(box,abas){if(abas.indexOf(aba)<0)aba=abas[0];box.innerHTML=html(abas)}
+function redesenha(forca){
+  Object.keys(VIEWS).forEach(function(id){
+    var v=document.getElementById(id);if(!v||(id!=='cc-gu'&&v.offsetParent===null))return;
+    var box=v.querySelector(':scope>.gu'),novoBox=!box;
+    if(novoBox){box=document.createElement('div');box.className='gu';box.addEventListener('click',clique);v.insertBefore(box,v.firstChild)}
+    if(id!=='cc-gu'){
+      v.classList.toggle('gu-div',!antigo[id]);
+      if(!v.querySelector(':scope>.gu-antigo')){var a=document.createElement('button');a.type='button';a.className='gu-antigo';a.style.cssText='display:block;margin:20px auto;font-size:.7rem;text-decoration:underline;opacity:.6';a.onclick=function(){antigo[id]=!antigo[id];redesenha(true)};v.appendChild(a)}
+      var rot=antigo[id]?'Voltar à tela dividida':'Ferramentas antigas (tela geral)';var ab=v.querySelector(':scope>.gu-antigo');if(ab.textContent!==rot)ab.textContent=rot;
+      box.style.display=antigo[id]?'none':'';
+    }
+    var digitando=Array.from(box.querySelectorAll('input')).some(function(i){return i.value||i===document.activeElement});
+    if(forca||novoBox||!digitando){pinta(box,VIEWS[id])}
+  });
+}
+function clique(ev){
+  var b=ev.target.closest('button');if(!b)return;
+  if(b.dataset.u){uni=b.dataset.u;if(aba==='registros')aba='atend';return redesenha(true)}
+  if(b.dataset.t){aba=b.dataset.t;return redesenha(true)}
+  var a=b.dataset.a,x=b.dataset.x,box=b.closest('.gu'),v=function(k){var i=box.querySelector('[data-f="'+k+'"]');return i?i.value.trim():''},n=Number((v('valor')||v('q')||v('troco')).replace(',','.')),hj=dia();
+  if(a==='conta')return abrirMaquininhaMesa(+x);
+  if(a==='mesa'){if(mesaStatus[x]==='conta')abrirMaquininhaMesa(+x);return}
+  if(a==='qr'){var l=uni==='hotel'?quartos():mesas();return ccQrPrintAbrir(l,l.map(function(){return ''}),uni==='hotel'?'APTO':undefined)}
+  if(a==='troco'){if(!v('troco'))return;novo('troco',{v:n},'troco_'+uni+'_'+hj)}
+  else if(a==='sangria'){if(!(n>0))return;novo('sangria',{v:n,obs:v('obs')})}
+  else if(a==='fechar'){var t=soma(vendas().filter(function(z){return dia(z.d)===hj})),s=soma(lista('sangria').filter(function(z){return dia(z.d)===hj}));novo('fecho',{dia:hj,liq:t-s},'fecho_'+uni+'_'+hj)}
+  else if(a==='ent'||a==='sai'){if(!v('item')||!(n>0))return;novo('mov',{item:v('item'),q:a==='ent'?n:-n})}
+  else if(a==='res'){if(!v('nome')||!v('data'))return;if(lista('reserva').some(function(r){return r.num===v('num')&&r.data===v('data')&&r.hora===v('hora')}))return alert('Já existe reserva nesse horário.');novo('reserva',{num:v('num'),nome:v('nome'),data:v('data'),hora:v('hora')})}
+  else if(a==='cancela')apaga(x);
+  else if(a==='in'||a==='out'){if(!v('apto'))return;novo('registro',{t:a==='in'?'Entrada':'Saída',apto:v('apto'),nome:v('nome')})}
+  else if(a==='faixa'){var de=+v('de'),ate=+v('ate');if(!(de>0&&ate>=de&&ate-de<300))return;novo('faixa',{de:de,ate:ate},'faixa_'+uni)}
+  redesenha(true);
+}
+function cliente(){return /cc-modo-cliente|cc-restrito|cc-link-cliente|sir-cliente/.test(document.body.className)||/[?&](quarto|apto|mesa)=/.test(location.search)}
+function abrir(t,u){aba=t;if(u)uni=u;var o=document.createElement('div');o.id='cc-gu';o.style.cssText='position:fixed;inset:0;z-index:9000;background:#f8fafc;overflow:auto;padding-top:env(safe-area-inset-top,0px)';var f=document.createElement('button');f.type='button';f.textContent='← Voltar';f.style.cssText='margin:10px;padding:10px 16px;font-weight:800';f.onclick=function(){o.remove()};o.appendChild(f);document.body.appendChild(o);redesenha(true)}
+var st=document.createElement('style');st.textContent=CSS+'.gu-div>:not(.gu):not(.gu-antigo){display:none!important}';document.head.appendChild(st);
+var tique=0;
+setInterval(function(){
+  if(cliente())return;
+  var h=document.getElementById('view-hotelaria');
+  if(h&&!h.querySelector(':scope>.gu-bar')){var d=document.createElement('div');d.className='gu-bar';d.style.cssText='display:flex;gap:8px;padding:10px';[['📒 Registros','registros'],['📅 Reservados','reservas'],['🛎️ Atendente · Caixa · Estoque','atend']].forEach(function(c){var b=document.createElement('button');b.type='button';b.textContent=c[0];b.style.cssText='flex:1;padding:12px;border-radius:12px;border:0;background:#0f2340;color:#fff;font-weight:800';b.onclick=function(){abrir(c[1],'hotel')};d.appendChild(b)});h.insertBefore(d,h.firstChild)}
+  redesenha(false);if(++tique%8===0)sincroniza();
+},1000);
+window.ccGestao={abrir:abrir,sincroniza:sincroniza};
+})();
+</script>
+
 </body></html>
