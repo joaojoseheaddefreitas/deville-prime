@@ -92,14 +92,7 @@ window.ccPagaTapDaMesa = function (n) {
       ['atendente', 'gerente', 'dono', 'admin', 'caixa', 'cozinheiro', 'cozinha', 'balcao', 'motoboy'].indexOf(r) >= 0;
     var mesa = q.get('mesa') || q.get('quarto') || q.get('apto'), mudou = false;
     var set = function (k, v) { if (q.get(k) !== v) { q.set(k, v); mudou = true; } };
-    var papel = (q.get('role') || '').toLowerCase();
-    var STAFF = ['atendente', 'gerente', 'dono', 'admin', 'caixa', 'cozinheiro', 'cozinha', 'balcao', 'motoboy'];
-    /* Equipe entra com ?role=dono (ou outro papel): o aparelho lembra e a próxima abertura pela raiz já vem direto. */
-    if (papel && STAFF.indexOf(papel) >= 0 && !mesa) { try { localStorage.setItem('solbahia_sir_role', papel); } catch (e) {} }
-    /* Entrada pública (raiz do site, sem parâmetro e aparelho que não é da equipe) abre SEMPRE na tela do Cliente. */
-    var semParam = !location.search.replace('?', '') && !location.hash.replace('#', '');
-    if (semParam && !equipe) { set('role', 'cliente'); }
-    else if (mesa || flag('cliente')) {
+    if (mesa || flag('cliente')) {
       set('role', 'cliente');
     } else if (flag('motoboy') || flag('delivery')) {
       set('role', 'motoboy');
