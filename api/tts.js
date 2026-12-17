@@ -1,7 +1,7 @@
 /* CAIRO — voz falada (Vercel Serverless Function) com vozes neurais do Microsoft Edge (pacote msedge-tts).
    Sem chave e sem cartão. Entrada: { texto, lang }   Saída: { audioContent } (MP3 em base64).
-   Voz de concierge, mais grave e calma: tom -6%, ritmo +3%, MP3 leve 24 kHz/48 kbps.
-   Ajustes sem mexer no código (Vercel > Environment Variables): CAIRO_VOZ_PT (ex.: pt-BR-ThalitaNeural),
+   Voz de concierge, grave e calma (sempre masculina): tom -12%, ritmo +4%, MP3 leve 24 kHz/48 kbps.
+   Ajustes sem mexer no código (Vercel > Environment Variables): CAIRO_VOZ_PT (só vozes masculinas),
    CAIRO_TOM (ex.: -12% mais grave, 0% neutro) e CAIRO_RITMO (ex.: +0%, +8%).
    A conexão com o serviço é reaproveitada entre chamadas enquanto a função estiver "quente".
    Observação: usa o serviço "Ler em voz alta" do Edge, que não é uma API oficial para terceiros;
@@ -10,8 +10,8 @@ const { MsEdgeTTS, OUTPUT_FORMAT } = require('msedge-tts');
 
 const MAX_CHARS = 1200, TIMEOUT_MS = 7000;
 const AJUSTE = /^[+-]?\d{1,2}(%|Hz|st)$/;
-const RITMO = AJUSTE.test(process.env.CAIRO_RITMO || '') ? process.env.CAIRO_RITMO : '+3%';
-const TOM = AJUSTE.test(process.env.CAIRO_TOM || '') ? process.env.CAIRO_TOM : '-6%';
+const RITMO = AJUSTE.test(process.env.CAIRO_RITMO || '') ? process.env.CAIRO_RITMO : '+4%';
+const TOM = AJUSTE.test(process.env.CAIRO_TOM || '') ? process.env.CAIRO_TOM : '-12%';
 const FORMATO = OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3; /* audio-24khz-48kbitrate-mono-mp3 */
 const LANG_PADRAO = { pt: 'pt-BR', en: 'en-US', es: 'es-ES', fr: 'fr-FR', it: 'it-IT', de: 'de-DE', ja: 'ja-JP', ko: 'ko-KR', zh: 'zh-CN', cmn: 'zh-CN', ru: 'ru-RU', nl: 'nl-NL' };
 const VOZES = {
@@ -31,7 +31,7 @@ function normalizaLang(l) {
 }
 function escolheVoz(lang) {
   const ptEnv = String(process.env.CAIRO_VOZ_PT || '').trim();
-  if (ptEnv && /^pt-BR-[A-Za-z]+Neural$/.test(ptEnv) && lang === 'pt-BR') return ptEnv;
+  if (ptEnv && /^pt-BR-(Antonio)Neural$/.test(ptEnv) && lang === 'pt-BR') return ptEnv;
   if (VOZES[lang]) return VOZES[lang];
   const padrao = LANG_PADRAO[lang.split('-')[0]];
   return (padrao && VOZES[padrao]) || null;
@@ -82,6 +82,15 @@ async function sintetiza(voz, texto) {
   catch (e) { if (!reaproveitada) throw e; return await sintetizaCom(voz, texto); } /* só repete se a conexão guardada estava velha */
 }
 
+/* O erro do WebSocket nem sempre é um Error: extrai o que houver (ex.: "Unexpected server response: 403"). */
+function motivo(e) {
+  if (!e) return 'desconhecido';
+  if (typeof e === 'string') return e.slice(0, 300);
+  const m = e.message || (e.error && e.error.message) || e.code;
+  if (m) return String(m).slice(0, 300);
+  try { return JSON.stringify(e).slice(0, 300); } catch (x) { return String(e).slice(0, 300); }
+}
+
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') return res.status(405).json({ erro: 'metodo_invalido' });
@@ -99,6 +108,8 @@ module.exports = async (req, res) => {
     const buf = await sintetiza(voz, texto);
     return res.status(200).json({ audioContent: buf.toString('base64'), ms: Date.now() - t0 });
   } catch (e) {
-    return res.status(502).json({ erro: 'tts_indisponivel', detalhe: String((e && e.message) || e).slice(0, 200) });
+    const detalhe = motivo(e);
+    console.error('[CAIRO tts] falhou', voz, detalhe);
+    return res.status(502).json({ erro: 'tts_indisponivel', detalhe, voz });
   }
 };
