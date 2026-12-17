@@ -29451,7 +29451,7 @@ function destrava(){
   try{var u=new SpeechSynthesisUtterance(' ');u.volume=0;SS.speak(u);if(SS.resume)SS.resume();liberado=true}catch(e){}
 }
 ['click','touchstart','keydown'].forEach(function(ev){document.addEventListener(ev,destrava,{capture:true,passive:true})});
-function calaVoz(){try{SS&&SS.cancel()}catch(e){}vivos=[];try{if(ctl)ctl.abort()}catch(e){}ctl=null;try{player.onended=player.onerror=null;player.pause()}catch(e){}}
+function calaVoz(){sessao++;falando=false;try{SS&&SS.cancel()}catch(e){}vivos=[];try{if(ctl)ctl.abort()}catch(e){}ctl=null;try{player.onended=player.onerror=null;player.pause()}catch(e){}}
 function pontua(v,l){
   var vl=(v.lang||'').toLowerCase().replace('_','-'),L=l.toLowerCase(),p=L.split('-')[0],n=(v.name||'').toLowerCase(),sc=0;
   if(vl===L)sc+=20;else if(vl.indexOf(p+'-')===0||vl===p)sc+=6;else return -1;
@@ -29496,26 +29496,47 @@ function falaNav(t){
 }
 function urlTts(){var c=cfgG();return c.cairoTts||(c.cairoApi?c.cairoApi.replace(/cairo$/,'tts'):'/api/tts')}
 /* Voz principal: MP3 neural do Google Cloud TTS (via /api/tts). Se falhar, cai na voz do navegador. */
+/* Divide em frases (junta as muito curtas e quebra as muito longas) para tocar a 1ª frase sem esperar o resto. */
+function frases(t){
+  var fr=(t.match(/[^.!?…\n]+[.!?…]*/g)||[t]).map(function(x){return x.trim()}).filter(Boolean),out=[],buf='';
+  fr.forEach(function(f){buf=buf?buf+' '+f:f;if(buf.length>=25){out.push(buf);buf=''}});
+  if(buf){if(out.length&&buf.length<25)out[out.length-1]+=' '+buf;else out.push(buf)}
+  var fim=[];out.forEach(function(x){while(x.length>230){var k=x.lastIndexOf(', ',230);if(k<60)k=x.lastIndexOf(' ',230);if(k<60)k=230;fim.push(x.slice(0,k+1).trim());x=x.slice(k+1).trim()}if(x)fim.push(x)});
+  return fim;
+}
+var falando=false,sessao=0;
+function pedeAudio(txt,sinal){
+  return fetch(urlTts(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({texto:txt,lang:lang}),signal:sinal}).then(function(r){
+    return r.json().catch(function(){return{}}).then(function(j){if(!r.ok||!j.audioContent)throw new Error(j.erro||('http_'+r.status));return 'data:audio/mpeg;base64,'+j.audioContent})});
+}
+function tocaUrl(url){
+  return new Promise(function(ok,erro){player.onended=function(){ok()};player.onerror=function(){erro(new Error('audio'))};player.src=url;var pr=player.play();if(pr&&pr.catch)pr.catch(erro)});
+}
+/* Voz principal: MP3 neural (via /api/tts), frase a frase; a próxima já vem carregando enquanto a atual toca. */
 async function fala(t){
   if(!voz||!aberto){if(conversa&&aberto)mic();return}
   var txt=limpaFala(t);if(!txt){if(conversa&&aberto)mic();return}
-  calaVoz();var meu=ctl=(window.AbortController?new AbortController():null);
+  calaVoz();var meu=++sessao,ac=ctl=(window.AbortController?new AbortController():null),sinal=ac?ac.signal:undefined;
+  var partes=frases(txt),reqs=[];
+  var pede=function(i){if(i<partes.length&&!reqs[i]){reqs[i]=pedeAudio(partes[i],sinal);reqs[i].catch(function(){})}};
+  falando=true;pede(0);pede(1);
+  var i=0;
   try{
-    var r=await fetch(urlTts(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({texto:txt,lang:lang}),signal:meu?meu.signal:undefined});
-    var j=await r.json().catch(function(){return{}});
-    if(!r.ok||!j.audioContent)throw new Error(j.erro||('http_'+r.status));
-    if(!aberto||(meu&&meu.signal.aborted))return;
-    var fim=function(){if(conversa&&aberto)setTimeout(mic,250)};
-    player.onended=fim;player.onerror=function(){falaNav(t)};
-    player.src='data:audio/mpeg;base64,'+j.audioContent;
-    await player.play();
+    for(;i<partes.length;i++){
+      var url=await reqs[i];
+      if(meu!==sessao||!aberto)return;
+      pede(i+2);
+      await tocaUrl(url);
+      if(meu!==sessao||!aberto)return;
+    }
+    if(meu===sessao){falando=false;if(conversa&&aberto)setTimeout(function(){if(meu===sessao&&conversa&&aberto)mic()},300)}
   }catch(e){
-    if(e&&e.name==='AbortError')return;
-    console.warn('[CAIRO voz]',e);falaNav(t);
+    if(meu!==sessao||(e&&e.name==='AbortError'))return;
+    console.warn('[CAIRO voz]',e);falando=false;falaNav(partes.slice(i).join(' '));
   }
 }
 function mic(){
-  if(!SR||ouvindo||ocupado||!aberto)return;calaVoz();
+  if(!SR||ouvindo||ocupado||!aberto||falando)return;calaVoz();
   try{rec=new SR();rec.lang=lang;rec.interimResults=true;rec.continuous=false;var fin='';
     rec.onstart=function(){ouvindo=true;var b=$('#cj-mic');if(b)b.classList.add('on')};
     rec.onresult=function(e){var t='';for(var i=e.resultIndex;i<e.results.length;i++){t+=e.results[i][0].transcript;if(e.results[i].isFinal)fin=t}var inp=$('#cj-in');if(inp)inp.value=t};
