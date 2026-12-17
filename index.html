@@ -29414,7 +29414,7 @@ function botao(){
 }
 function msg(cls,txt){var l=$('#cairo-l');if(!l)return null;var d=document.createElement('div');d.className='mg '+cls;d.textContent=txt;l.appendChild(d);l.scrollTop=l.scrollHeight;return d}
 function abrir(){
-  if(aberto)return;aberto=true;css();
+  if(aberto)return;aberto=true;css();destrava();
   var m=document.createElement('div');m.id='cairo-m';
   var nome=(($('#ht-nome')||{}).textContent||'').trim();
   m.innerHTML='<div class="cj"><div class="ch"><span>🤖 CAIRO</span><small>'+esc(nome)+'<br>Assistente 24h · texto e voz</small><button type="button" id="cj-x" aria-label="Fechar">✕</button></div>'+
@@ -29439,12 +29439,57 @@ function fechar(){aberto=false;conversa=false;calaVoz();paraMic();var m=$('#cair
 
 /* ── voz ── */
 function limpaFala(t){return t.replace(/[*_#`>]/g,'').replace(/\s+/g,' ').trim()}
-function calaVoz(){try{SS&&SS.cancel()}catch(e){}}
-function escolheVoz(l){try{var vs=SS.getVoices()||[],p=l.split('-')[0].toLowerCase();return vs.find(function(v){return v.lang.toLowerCase()===l.toLowerCase()})||vs.find(function(v){return v.lang.toLowerCase().indexOf(p)===0})||null}catch(e){return null}}
+var vozes=[],liberado=false,vivos=[];
+function carregaVozes(){try{vozes=SS.getVoices()||[]}catch(e){}}
+if(SS){carregaVozes();try{SS.onvoiceschanged=carregaVozes}catch(e){}}
+/* Celular e Chrome só liberam áudio depois de um gesto do usuário: toca uma fala muda no 1º toque/clique. */
+function destrava(){
+  if(!SS||liberado)return;
+  try{var u=new SpeechSynthesisUtterance(' ');u.volume=0;SS.speak(u);if(SS.resume)SS.resume();liberado=true}catch(e){}
+}
+['click','touchstart','keydown'].forEach(function(ev){document.addEventListener(ev,destrava,{capture:true,passive:true})});
+function calaVoz(){try{SS&&SS.cancel()}catch(e){}vivos=[]}
+function pontua(v,l){
+  var vl=(v.lang||'').toLowerCase().replace('_','-'),L=l.toLowerCase(),p=L.split('-')[0],n=(v.name||'').toLowerCase(),sc=0;
+  if(vl===L)sc+=20;else if(vl.indexOf(p+'-')===0||vl===p)sc+=6;else return -1;
+  if(/natural|neural/.test(n))sc+=8;
+  if(/google/.test(n))sc+=6;
+  if(/online/.test(n))sc+=3;
+  if(v.localService===false)sc+=1;
+  if(/compact|espeak/.test(n))sc-=4;
+  return sc;
+}
+function escolheVoz(l){
+  if(!vozes.length)carregaVozes();
+  var melhor=null,ms=-1;
+  vozes.forEach(function(v){var sc=pontua(v,l);if(sc>ms){ms=sc;melhor=v}});
+  return melhor;
+}
+function pedacos(t){
+  var fr=t.match(/[^.!?;:\n]+[.!?;:]*\s*/g)||[t],out=[],cur='';
+  fr.forEach(function(f){if((cur+f).length>170&&cur){out.push(cur.trim());cur=f}else cur+=f});
+  if(cur.trim())out.push(cur.trim());
+  return out.reduce(function(acc,x){while(x.length>200){var k=x.lastIndexOf(' ',200);if(k<50)k=200;acc.push(x.slice(0,k));x=x.slice(k)}acc.push(x);return acc},[]);
+}
 function fala(t){
   if(!SS||!voz||!aberto){if(conversa&&aberto)mic();return}
-  try{SS.cancel();var u=new SpeechSynthesisUtterance(limpaFala(t));u.lang=lang;var v=escolheVoz(lang);if(v)u.voice=v;
-    u.onend=u.onerror=function(){if(conversa&&aberto)setTimeout(mic,250)};SS.speak(u)}catch(e){if(conversa&&aberto)mic()}
+  var partes=pedacos(limpaFala(t));if(!partes.length){if(conversa&&aberto)mic();return}
+  try{
+    SS.cancel();vivos=[];
+    setTimeout(function(){
+      try{
+        if(SS.resume)SS.resume();
+        var v=escolheVoz(lang);
+        partes.forEach(function(txt,i){
+          var u=new SpeechSynthesisUtterance(txt);u.lang=lang;if(v)u.voice=v;u.rate=1;u.pitch=1;u.volume=1;
+          var fim=function(){if(i===partes.length-1&&conversa&&aberto)setTimeout(mic,250)};
+          u.onend=fim;u.onerror=fim;
+          vivos.push(u); /* mantém referência: evita o coletor de lixo cortar o áudio */
+          SS.speak(u);
+        });
+      }catch(e){if(conversa&&aberto)mic()}
+    },120);
+  }catch(e){if(conversa&&aberto)mic()}
 }
 function mic(){
   if(!SR||ouvindo||ocupado||!aberto)return;calaVoz();
@@ -29461,7 +29506,7 @@ function paraMic(){try{rec&&rec.stop()}catch(e){}ouvindo=false;var b=$('#cj-mic'
 function endpoint(){var c=cfgG();return c.cairoApi||'/api/cairo'}
 async function enviar(txt){
   txt=String(txt||'').trim();if(!txt||ocupado)return;
-  var inp=$('#cj-in');if(inp)inp.value='';calaVoz();paraMic();
+  destrava();var inp=$('#cj-in');if(inp)inp.value='';calaVoz();paraMic();
   msg('u',txt);hist.push({role:'user',content:txt});salva();ocupado=true;
   var esp=msg('a','…');
   try{
@@ -29478,7 +29523,7 @@ async function enviar(txt){
   }
   var l=$('#cairo-l');if(l)l.scrollTop=l.scrollHeight;
 }
-setInterval(botao,1500);try{if(SS)SS.getVoices()}catch(e){}
+setInterval(botao,1500);
 window.CCCairo={abrir:abrir,fechar:fechar};
 })();
 </script>
