@@ -1,13 +1,17 @@
 /* CAIRO — voz falada (Vercel Serverless Function) com vozes neurais do Microsoft Edge (pacote msedge-tts).
    Sem chave e sem cartão. Entrada: { texto, lang }   Saída: { audioContent } (MP3 em base64).
-   Voz acolhedora de concierge: ritmo +5% e tom +2Hz (leve brilho, soa mais sorridente), MP3 leve 24 kHz/48 kbps.
-   Voz do português ajustável sem mexer no código: variável CAIRO_VOZ_PT (ex.: pt-BR-ThalitaNeural, mais expressiva).
+   Voz de concierge, mais grave e calma: tom -6%, ritmo +3%, MP3 leve 24 kHz/48 kbps.
+   Ajustes sem mexer no código (Vercel > Environment Variables): CAIRO_VOZ_PT (ex.: pt-BR-ThalitaNeural),
+   CAIRO_TOM (ex.: -12% mais grave, 0% neutro) e CAIRO_RITMO (ex.: +0%, +8%).
    A conexão com o serviço é reaproveitada entre chamadas enquanto a função estiver "quente".
    Observação: usa o serviço "Ler em voz alta" do Edge, que não é uma API oficial para terceiros;
    se ele falhar, o index.html cai automaticamente na voz do navegador. */
 const { MsEdgeTTS, OUTPUT_FORMAT } = require('msedge-tts');
 
-const MAX_CHARS = 1200, TIMEOUT_MS = 9000, RITMO = '+5%', TOM = '+2Hz';
+const MAX_CHARS = 1200, TIMEOUT_MS = 7000;
+const AJUSTE = /^[+-]?\d{1,2}(%|Hz|st)$/;
+const RITMO = AJUSTE.test(process.env.CAIRO_RITMO || '') ? process.env.CAIRO_RITMO : '+3%';
+const TOM = AJUSTE.test(process.env.CAIRO_TOM || '') ? process.env.CAIRO_TOM : '-6%';
 const FORMATO = OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3; /* audio-24khz-48kbitrate-mono-mp3 */
 const LANG_PADRAO = { pt: 'pt-BR', en: 'en-US', es: 'es-ES', fr: 'fr-FR', it: 'it-IT', de: 'de-DE', ja: 'ja-JP', ko: 'ko-KR', zh: 'zh-CN', cmn: 'zh-CN', ru: 'ru-RU', nl: 'nl-NL' };
 const VOZES = {
@@ -57,9 +61,10 @@ function descarta(voz, c) {
 function sintetizaCom(voz, texto) {
   return new Promise(async (resolve, reject) => {
     const c = conexao(voz);
+    c.usada = (c.usada || 0) + 1;
     let timer = null, fechado = false;
     const fim = (fn, v) => { if (fechado) return; fechado = true; clearTimeout(timer); fn(v); };
-    timer = setTimeout(() => { descarta(voz, c); fim(reject, new Error('timeout')); }, TIMEOUT_MS + 2000);
+    timer = setTimeout(() => { descarta(voz, c); fim(reject, new Error('timeout')); }, TIMEOUT_MS);
     try {
       await c.pronta;
       const { audioStream } = c.tts.toStream(xmlEscape(texto), { rate: RITMO, pitch: TOM });
@@ -72,8 +77,9 @@ function sintetizaCom(voz, texto) {
 }
 /* Se a conexão reaproveitada caiu (ociosa), tenta uma vez com conexão nova. */
 async function sintetiza(voz, texto) {
+  const reaproveitada = conexoes.has(voz);
   try { return await sintetizaCom(voz, texto); }
-  catch (e) { return await sintetizaCom(voz, texto); }
+  catch (e) { if (!reaproveitada) throw e; return await sintetizaCom(voz, texto); } /* só repete se a conexão guardada estava velha */
 }
 
 module.exports = async (req, res) => {
@@ -88,9 +94,10 @@ module.exports = async (req, res) => {
   if (!texto) return res.status(400).json({ erro: 'sem_texto' });
   const voz = escolheVoz(lang);
   if (!voz) return res.status(404).json({ erro: 'sem_voz_para_idioma', lang });
+  const t0 = Date.now();
   try {
     const buf = await sintetiza(voz, texto);
-    return res.status(200).json({ audioContent: buf.toString('base64') });
+    return res.status(200).json({ audioContent: buf.toString('base64'), ms: Date.now() - t0 });
   } catch (e) {
     return res.status(502).json({ erro: 'tts_indisponivel', detalhe: String((e && e.message) || e).slice(0, 200) });
   }
