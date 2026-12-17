@@ -29430,7 +29430,7 @@ function abrir(){
   $('#cj-conv').onclick=function(){conversa=!conversa;this.classList.toggle('on',conversa);if(conversa){voz=true;$('#cj-voz').classList.add('on');mic()}else paraMic()};
   $('#cj-nova').onclick=function(){hist=[];salva();calaVoz();paraMic();$('#cairo-l').innerHTML='';saudacao()};
   if(!SR){$('#cj-mic').style.display='none';$('#cj-conv').style.display='none'}
-  if(!SS){$('#cj-voz').style.display='none';voz=false}
+  
   hist.length?hist.forEach(function(h){msg(h.role==='user'?'u':'a',h.content)}):saudacao();
   setTimeout(function(){var i=$('#cj-in');if(i&&!conversa)i.focus()},100);
 }
@@ -29443,12 +29443,15 @@ var vozes=[],liberado=false,vivos=[];
 function carregaVozes(){try{vozes=SS.getVoices()||[]}catch(e){}}
 if(SS){carregaVozes();try{SS.onvoiceschanged=carregaVozes}catch(e){}}
 /* Celular e Chrome só liberam áudio depois de um gesto do usuário: toca uma fala muda no 1º toque/clique. */
+var player=new Audio(),SIL='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=',pLiberado=false,ctl=null;
+player.preload='auto';player.setAttribute('playsinline','');
 function destrava(){
+  if(!pLiberado){try{player.src=SIL;var pr=player.play();if(pr&&pr.then)pr.then(function(){player.pause();pLiberado=true}).catch(function(){});else pLiberado=true}catch(e){}}
   if(!SS||liberado)return;
   try{var u=new SpeechSynthesisUtterance(' ');u.volume=0;SS.speak(u);if(SS.resume)SS.resume();liberado=true}catch(e){}
 }
 ['click','touchstart','keydown'].forEach(function(ev){document.addEventListener(ev,destrava,{capture:true,passive:true})});
-function calaVoz(){try{SS&&SS.cancel()}catch(e){}vivos=[]}
+function calaVoz(){try{SS&&SS.cancel()}catch(e){}vivos=[];try{if(ctl)ctl.abort()}catch(e){}ctl=null;try{player.onended=player.onerror=null;player.pause()}catch(e){}}
 function pontua(v,l){
   var vl=(v.lang||'').toLowerCase().replace('_','-'),L=l.toLowerCase(),p=L.split('-')[0],n=(v.name||'').toLowerCase(),sc=0;
   if(vl===L)sc+=20;else if(vl.indexOf(p+'-')===0||vl===p)sc+=6;else return -1;
@@ -29471,7 +29474,7 @@ function pedacos(t){
   if(cur.trim())out.push(cur.trim());
   return out.reduce(function(acc,x){while(x.length>200){var k=x.lastIndexOf(' ',200);if(k<50)k=200;acc.push(x.slice(0,k));x=x.slice(k)}acc.push(x);return acc},[]);
 }
-function fala(t){
+function falaNav(t){
   if(!SS||!voz||!aberto){if(conversa&&aberto)mic();return}
   var partes=pedacos(limpaFala(t));if(!partes.length){if(conversa&&aberto)mic();return}
   try{
@@ -29490,6 +29493,26 @@ function fala(t){
       }catch(e){if(conversa&&aberto)mic()}
     },120);
   }catch(e){if(conversa&&aberto)mic()}
+}
+function urlTts(){var c=cfgG();return c.cairoTts||(c.cairoApi?c.cairoApi.replace(/cairo$/,'tts'):'/api/tts')}
+/* Voz principal: MP3 neural do Google Cloud TTS (via /api/tts). Se falhar, cai na voz do navegador. */
+async function fala(t){
+  if(!voz||!aberto){if(conversa&&aberto)mic();return}
+  var txt=limpaFala(t);if(!txt){if(conversa&&aberto)mic();return}
+  calaVoz();var meu=ctl=(window.AbortController?new AbortController():null);
+  try{
+    var r=await fetch(urlTts(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({texto:txt,lang:lang}),signal:meu?meu.signal:undefined});
+    var j=await r.json().catch(function(){return{}});
+    if(!r.ok||!j.audioContent)throw new Error(j.erro||('http_'+r.status));
+    if(!aberto||(meu&&meu.signal.aborted))return;
+    var fim=function(){if(conversa&&aberto)setTimeout(mic,250)};
+    player.onended=fim;player.onerror=function(){falaNav(t)};
+    player.src='data:audio/mpeg;base64,'+j.audioContent;
+    await player.play();
+  }catch(e){
+    if(e&&e.name==='AbortError')return;
+    console.warn('[CAIRO voz]',e);falaNav(t);
+  }
 }
 function mic(){
   if(!SR||ouvindo||ocupado||!aberto)return;calaVoz();
