@@ -1,8 +1,8 @@
 /* CAIRO — voz falada (Vercel Serverless Function) com vozes neurais do Microsoft Edge (pacote msedge-tts).
    Sem chave e sem cartão. Entrada: { texto, lang }   Saída: { audioContent } (MP3 em base64).
-   Voz de concierge, grave e calma (sempre masculina): tom -12%, ritmo +4%, MP3 leve 24 kHz/48 kbps.
+   Voz masculina leve, clara e calorosa (executivo comercial conversando pessoalmente): tom -1%, ritmo +5%, MP3 leve 24 kHz/48 kbps.
    Ajustes sem mexer no código (Vercel > Environment Variables): CAIRO_VOZ_PT (só vozes masculinas),
-   CAIRO_TOM (ex.: -12% mais grave, 0% neutro) e CAIRO_RITMO (ex.: +0%, +8%).
+   CAIRO_TOM (ex.: -4% um pouco mais grave, 0% neutro) e CAIRO_RITMO (ex.: +0%, +8%).
    A conexão com o serviço é reaproveitada entre chamadas enquanto a função estiver "quente".
    Observação: usa o serviço "Ler em voz alta" do Edge, que não é uma API oficial para terceiros;
    se ele falhar, o index.html cai automaticamente na voz do navegador. */
@@ -10,8 +10,8 @@ const { MsEdgeTTS, OUTPUT_FORMAT } = require('msedge-tts');
 
 const MAX_CHARS = 1200, TIMEOUT_MS = 7000;
 const AJUSTE = /^[+-]?\d{1,2}(%|Hz|st)$/;
-const RITMO = AJUSTE.test(process.env.CAIRO_RITMO || '') ? process.env.CAIRO_RITMO : '+4%';
-const TOM = AJUSTE.test(process.env.CAIRO_TOM || '') ? process.env.CAIRO_TOM : '-12%';
+const RITMO = AJUSTE.test(process.env.CAIRO_RITMO || '') ? process.env.CAIRO_RITMO : '+5%';
+const TOM = AJUSTE.test(process.env.CAIRO_TOM || '') ? process.env.CAIRO_TOM : '-1%';
 const FORMATO = OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3; /* audio-24khz-48kbitrate-mono-mp3 */
 const LANG_PADRAO = { pt: 'pt-BR', en: 'en-US', es: 'es-ES', fr: 'fr-FR', it: 'it-IT', de: 'de-DE', ja: 'ja-JP', ko: 'ko-KR', zh: 'zh-CN', cmn: 'zh-CN', ru: 'ru-RU', nl: 'nl-NL' };
 const VOZES = {
