@@ -5,9 +5,9 @@
    Contrato: entrada { messages:[{role,content}], contexto } e saída { texto }.
    Nada do hotel fica fixo aqui: nome, tarifas e pacotes chegam no campo "contexto", lidos do sistema. */
 const MAX_MSGS = 24, MAX_CHARS = 1500, MAX_CTX = 9000, TIMEOUT_MS = 22000;
-/* Modelos em ordem de preferência (rápido primeiro). Nível de "pensamento" mínimo = resposta de chat em poucos segundos.
+/* Modelos em ordem de preferência (3.8 Flash primeiro; o Lite entra se a cota acabar ou o modelo estiver fora do ar). Nível de "pensamento" mínimo = resposta de chat em poucos segundos.
    O Gemini 3 pensa em nível ALTO quando nada é informado, o que deixava a resposta lenta. */
-const MODELOS_PADRAO = ['gemini-3.5-flash-lite', 'gemini-3.8-flash'];
+const MODELOS_PADRAO = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
 const NIVEL = { 'gemini-3.5-flash-lite': 'minimal', 'gemini-3.1-flash-lite': 'minimal', 'gemini-3.6-flash': 'minimal', 'gemini-3-flash': 'minimal', 'gemini-3.8-flash': 'low' };
 
 function limpaHistorico(arr) {
