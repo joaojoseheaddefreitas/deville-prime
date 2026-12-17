@@ -4,6 +4,7 @@
    Ajustes sem mexer no código (Vercel > Environment Variables): CAIRO_VOZ_PT (só vozes masculinas),
    CAIRO_TOM (ex.: -4% um pouco mais grave, 0% neutro) e CAIRO_RITMO (ex.: +0%, +8%).
    A conexão com o serviço é reaproveitada entre chamadas enquanto a função estiver "quente".
+   Português usa sempre a mesma voz (AntonioNeural), mesmo que a IA marque pt-PT.
    Observação: usa o serviço "Ler em voz alta" do Edge, que não é uma API oficial para terceiros;
    se ele falhar, o index.html cai automaticamente na voz do navegador. */
 const { MsEdgeTTS, OUTPUT_FORMAT } = require('msedge-tts');
@@ -15,7 +16,7 @@ const TOM = AJUSTE.test(process.env.CAIRO_TOM || '') ? process.env.CAIRO_TOM : '
 const FORMATO = OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3; /* audio-24khz-48kbitrate-mono-mp3 */
 const LANG_PADRAO = { pt: 'pt-BR', en: 'en-US', es: 'es-ES', fr: 'fr-FR', it: 'it-IT', de: 'de-DE', ja: 'ja-JP', ko: 'ko-KR', zh: 'zh-CN', cmn: 'zh-CN', ru: 'ru-RU', nl: 'nl-NL' };
 const VOZES = {
-  'pt-BR': 'pt-BR-AntonioNeural', 'pt-PT': 'pt-PT-DuarteNeural',
+  'pt-BR': 'pt-BR-AntonioNeural', 'pt-PT': 'pt-BR-AntonioNeural',
   'en-US': 'en-US-GuyNeural', 'en-GB': 'en-GB-RyanNeural',
   'es-ES': 'es-ES-AlvaroNeural', 'es-MX': 'es-MX-JorgeNeural', 'es-US': 'es-US-AlonsoNeural', 'es-AR': 'es-AR-TomasNeural',
   'fr-FR': 'fr-FR-HenriNeural', 'it-IT': 'it-IT-DiegoNeural', 'de-DE': 'de-DE-ConradNeural',
@@ -75,11 +76,18 @@ function sintetizaCom(voz, texto) {
     } catch (e) { descarta(voz, c); fim(reject, e); }
   });
 }
-/* Se a conexão reaproveitada caiu (ociosa), tenta uma vez com conexão nova. */
-async function sintetiza(voz, texto) {
-  const reaproveitada = conexoes.has(voz);
-  try { return await sintetizaCom(voz, texto); }
-  catch (e) { if (!reaproveitada) throw e; return await sintetizaCom(voz, texto); } /* só repete se a conexão guardada estava velha */
+/* Uma síntese por vez em cada voz (duas ao mesmo tempo na mesma conexão embaralham ou travam o áudio) e,
+   se falhar, uma nova tentativa com conexão limpa, para a voz não cair no navegador no meio da conversa. */
+const filas = new Map();
+function sintetiza(voz, texto) {
+  const tenta = async () => {
+    try { return await sintetizaCom(voz, texto); }
+    catch (e) { const c = conexoes.get(voz); if (c) descarta(voz, c); return await sintetizaCom(voz, texto); }
+  };
+  const ant = filas.get(voz) || Promise.resolve();
+  const p = ant.then(tenta, tenta);
+  filas.set(voz, p.catch(() => {}));
+  return p;
 }
 
 /* O erro do WebSocket nem sempre é um Error: extrai o que houver (ex.: "Unexpected server response: 403"). */
