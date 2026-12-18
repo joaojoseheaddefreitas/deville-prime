@@ -212,17 +212,19 @@ module.exports = async (req, res) => {
     res.write(JSON.stringify({ t: pedaco }) + '\n');
   } : null;
   try {
-    for (const modelo of modelos) {
+    for (const [idx, modelo] of modelos.entries()) {
+      const busca = idx === 0; /* busca ao vivo só no titular; o reserva responde sem busca, rápido, para nunca deixar o hóspede sem resposta */
       const sobra = () => Math.max(3000, Math.min(TIMEOUT_MS, ORCAMENTO_MS - (Date.now() - t0)));
       if (ORCAMENTO_MS - (Date.now() - t0) < 3000) break;
       let r;
       try {
-        r = await chamaGemini(modelo, key, system, messages, true, emite, sobra(), true);
-        if (!r.ok && r.status === 400 && !enviou) r = await chamaGemini(modelo, key, system, messages, false, emite, sobra(), true); /* modelo que não aceita o nível de pensamento */
+        r = await chamaGemini(modelo, key, system, messages, true, emite, sobra(), busca);
+        if (!r.ok && r.status === 400 && !enviou) r = await chamaGemini(modelo, key, system, messages, false, emite, sobra(), busca); /* modelo que não aceita o nível de pensamento */
         if (!r.ok && r.status === 400 && !enviou) r = await chamaGemini(modelo, key, system, messages, false, emite, sobra(), false); /* último recurso: sem busca, para o hóspede nunca ficar sem resposta */
       } catch (e) {
         if (enviou) throw e; /* já começou a falar: não dá para trocar de modelo no meio da frase */
         ultimo = { erro: e && e.name === 'AbortError' ? 'demorou_demais' : 'falha_rede', modelo };
+        console.error('[CAIRO ia] ' + modelo + ' falhou:', (e && e.message) || e);
         continue; /* travou ou caiu: tenta o próximo modelo em vez de pedir ao hóspede para repetir */
       }
       if (r.ok) {
@@ -234,6 +236,7 @@ module.exports = async (req, res) => {
         ultimo = { erro: 'resposta_vazia', detalhe: (cand && cand.finishReason) || (r.j.promptFeedback && r.j.promptFeedback.blockReason) || 'sem_texto' };
         continue;
       }
+      console.error('[CAIRO ia] ' + modelo + ' HTTP ' + r.status + ': ' + JSON.stringify((r.j && r.j.error) || {}).slice(0, 300));
       ultimo = { erro: 'ia_indisponivel', detalhe: (r.j && r.j.error && r.j.error.message) || r.status, modelo };
       if ([404, 429, 500, 503].indexOf(r.status) < 0) break; /* troca de modelo se sumiu, estourou cota ou está sobrecarregado */
     }
