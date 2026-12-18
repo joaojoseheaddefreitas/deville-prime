@@ -1,18 +1,15 @@
 /* CAIRO — voz falada (Vercel Serverless Function) com vozes neurais do Microsoft Edge (pacote msedge-tts).
    Sem chave e sem cartão. Entrada: { texto, lang }   Saída: { audioContent } (MP3 em base64).
-   Voz masculina leve, clara e calorosa (executivo comercial conversando pessoalmente): tom -1%, ritmo +5%, MP3 leve 24 kHz/48 kbps.
-   Ajustes sem mexer no código (Vercel > Environment Variables): CAIRO_VOZ_PT (só vozes masculinas),
-   CAIRO_TOM (ex.: -4% um pouco mais grave, 0% neutro) e CAIRO_RITMO (ex.: +0%, +8%).
+   Voz masculina única, clara e calorosa: pt-BR-AntonioNeural, tom -1%, ritmo +5% (travados no código), MP3 leve 24 kHz/48 kbps.
+   Nunca troca de locutor: em falha pontual repete a síntese com conexão limpa; o index.html também repete o pedido.
    A conexão com o serviço é reaproveitada entre chamadas enquanto a função estiver "quente".
    Português usa sempre a mesma voz (AntonioNeural), mesmo que a IA marque pt-PT.
    Observação: usa o serviço "Ler em voz alta" do Edge, que não é uma API oficial para terceiros;
    se ele falhar, o index.html cai automaticamente na voz do navegador. */
 const { MsEdgeTTS, OUTPUT_FORMAT } = require('msedge-tts');
 
-const MAX_CHARS = 1200, TIMEOUT_MS = 7000;
-const AJUSTE = /^[+-]?\d{1,2}(%|Hz|st)$/;
-const RITMO = AJUSTE.test(process.env.CAIRO_RITMO || '') ? process.env.CAIRO_RITMO : '+5%';
-const TOM = AJUSTE.test(process.env.CAIRO_TOM || '') ? process.env.CAIRO_TOM : '-1%';
+const MAX_CHARS = 600, TIMEOUT_MS = 4500, ORCAMENTO_MS = 9000; /* texto curto por frase; 2 tentativas cabem em 9 s */
+const RITMO = '+5%', TOM = '-1%';
 const FORMATO = OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3; /* audio-24khz-48kbitrate-mono-mp3 */
 const LANG_PADRAO = { pt: 'pt-BR', en: 'en-US', es: 'es-ES', fr: 'fr-FR', it: 'it-IT', de: 'de-DE', ja: 'ja-JP', ko: 'ko-KR', zh: 'zh-CN', cmn: 'zh-CN', ru: 'ru-RU', nl: 'nl-NL' };
 const VOZES = {
@@ -31,8 +28,7 @@ function normalizaLang(l) {
   return b ? a.toLowerCase() + '-' + (b.length === 2 ? b.toUpperCase() : b) : (LANG_PADRAO[a.toLowerCase()] || a.toLowerCase());
 }
 function escolheVoz(lang) {
-  const ptEnv = String(process.env.CAIRO_VOZ_PT || '').trim();
-  if (ptEnv && /^pt-BR-(Antonio)Neural$/.test(ptEnv) && lang === 'pt-BR') return ptEnv;
+  if (/^pt/i.test(lang)) return 'pt-BR-AntonioNeural'; /* português: sempre a mesma voz */
   if (VOZES[lang]) return VOZES[lang];
   const padrao = LANG_PADRAO[lang.split('-')[0]];
   return (padrao && VOZES[padrao]) || null;
@@ -59,13 +55,13 @@ function descarta(voz, c) {
   try { c.tts.close(); } catch (e) {}
 }
 
-function sintetizaCom(voz, texto) {
+function sintetizaCom(voz, texto, limite) {
   return new Promise(async (resolve, reject) => {
     const c = conexao(voz);
     c.usada = (c.usada || 0) + 1;
     let timer = null, fechado = false;
     const fim = (fn, v) => { if (fechado) return; fechado = true; clearTimeout(timer); fn(v); };
-    timer = setTimeout(() => { descarta(voz, c); fim(reject, new Error('timeout')); }, TIMEOUT_MS);
+    timer = setTimeout(() => { descarta(voz, c); fim(reject, new Error('timeout')); }, limite || TIMEOUT_MS);
     try {
       await c.pronta;
       const { audioStream } = c.tts.toStream(xmlEscape(texto), { rate: RITMO, pitch: TOM });
@@ -81,8 +77,14 @@ function sintetizaCom(voz, texto) {
 const filas = new Map();
 function sintetiza(voz, texto) {
   const tenta = async () => {
-    try { return await sintetizaCom(voz, texto); }
-    catch (e) { const c = conexoes.get(voz); if (c) descarta(voz, c); return await sintetizaCom(voz, texto); }
+    const t0 = Date.now();
+    try { return await sintetizaCom(voz, texto, TIMEOUT_MS); }
+    catch (e) {
+      const c = conexoes.get(voz); if (c) descarta(voz, c);
+      const resta = ORCAMENTO_MS - (Date.now() - t0);
+      if (resta < 2500) throw e;
+      return await sintetizaCom(voz, texto, Math.min(TIMEOUT_MS, resta));
+    }
   };
   const ant = filas.get(voz) || Promise.resolve();
   const p = ant.then(tenta, tenta);
