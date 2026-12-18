@@ -29362,7 +29362,7 @@ setInterval(function(){try{
 <script id="cc-cairo-chat">
 /* CAIRO — conversa por texto e voz na aba Hotelaria. Dados do hotel lidos do sistema em tempo real; IA via /api/cairo. */
 (function(){'use strict';
-var SR=window.SpeechRecognition||window.webkitSpeechRecognition,SS=window.speechSynthesis;
+var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 var KH='cairo_hist_v1',hist=[],lang=(navigator.language||'pt-BR'),voz=true,conversa=false,rec=null,ouvindo=false,ocupado=false,aberto=false;
 try{hist=JSON.parse(sessionStorage.getItem(KH)||'[]')||[]}catch(e){hist=[]}
 function $(s,r){return (r||document).querySelector(s)}
@@ -29445,113 +29445,82 @@ function recepcao(){
   var t='Olá! Conversei com o CAIRO e gostaria de fazer uma reserva.'+(us?' Resumo do que conversamos: '+us:'');
   window.open('https://wa.me/'+n+'?text='+encodeURIComponent(t),'_blank');
 }
-function saudacao(){msg('a','Olá! Sou o CAIRO. Posso responder sobre apartamentos, tarifas e pacotes — fale ou escreva no seu idioma.')}
+function saudacao(){msg('a','Olá! Sou o CAIRO. Cuido de hospedagem, eventos, ingressos, passeios, transfers e roteiros pela Bahia, e fecho tudo por aqui — fale ou escreva no seu idioma.')}
 function fechar(){aberto=false;conversa=false;calaVoz();paraMic();var m=$('#cairo-m');if(m)m.remove()}
 
-/* ── voz ── */
-function limpaFala(t){return t.replace(/[*_#`>]/g,'').replace(/\s+/g,' ').trim()}
-var vozes=[],liberado=false,vivos=[];
-function carregaVozes(){try{vozes=SS.getVoices()||[]}catch(e){}}
-if(SS){carregaVozes();try{SS.onvoiceschanged=carregaVozes}catch(e){}}
-/* Celular e Chrome só liberam áudio depois de um gesto do usuário: toca uma fala muda no 1º toque/clique. */
+/* ── voz ── um único locutor (pt-BR-AntonioNeural via /api/tts) do começo ao fim. Nunca usa a voz do navegador. */
+function limpaFala(t){return t.replace(/\[\[lang:[^\]]*\]\]/g,'').replace(/[*_#`>]/g,'').replace(/\s+/g,' ').trim()}
+/* Celular e Chrome só liberam áudio depois de um gesto do usuário: toca um áudio mudo no 1º toque/clique. */
 var player=new Audio(),SIL='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=',pLiberado=false,ctl=null;
 player.preload='auto';player.setAttribute('playsinline','');
 function destrava(){
-  if(!pLiberado){try{player.src=SIL;var pr=player.play();if(pr&&pr.then)pr.then(function(){player.pause();pLiberado=true}).catch(function(){});else pLiberado=true}catch(e){}}
-  if(!SS||liberado)return;
-  try{var u=new SpeechSynthesisUtterance(' ');u.volume=0;SS.speak(u);if(SS.resume)SS.resume();liberado=true}catch(e){}
+  if(pLiberado)return;
+  try{player.src=SIL;var pr=player.play();if(pr&&pr.then)pr.then(function(){player.pause();pLiberado=true}).catch(function(){});else pLiberado=true}catch(e){}
 }
 ['click','touchstart','keydown'].forEach(function(ev){document.addEventListener(ev,destrava,{capture:true,passive:true})});
-function calaVoz(){sessao++;falando=false;try{SS&&SS.cancel()}catch(e){}vivos=[];try{if(ctl)ctl.abort()}catch(e){}ctl=null;try{player.onended=player.onerror=null;player.pause()}catch(e){}}
-/* Só vozes reconhecidamente masculinas. Se o aparelho não tiver nenhuma, o CAIRO responde só por texto. */
-var MASC={
-  pt:/\b(daniel|antonio|antônio|paulo|felipe|ricardo|donato|fabio|fábio|humberto|julio|júlio|nicolau|valerio|valério|eddy|reed|rocko|male|masculin[oa])\b|pt-br-x-ptd/,
-  en:/\b(david|mark|guy|george|daniel|alex|fred|ryan|christopher|male)\b/,
-  es:/\b(jorge|pablo|alvaro|álvaro|diego|carlos|juan|alonso|male)\b/,
-  fr:/\b(thomas|henri|paul|claude|male)\b/,
-  it:/\b(luca|cosimo|diego|male)\b/,
-  de:/\b(stefan|conrad|markus|yannick|male)\b/};
-function pontua(v,l){
-  var vl=(v.lang||'').toLowerCase().replace('_','-'),L=l.toLowerCase(),p=L.split('-')[0],n=((v.name||'')+' '+(v.voiceURI||'')).toLowerCase(),sc=0;
-  if(!(MASC[p]||/\bmale\b/).test(n))return -1;
-  if(vl===L)sc+=20;else if(p!=='pt'&&(vl.indexOf(p+'-')===0||vl===p))sc+=6;else return -1;
-  if(/natural|neural|enhanced|premium/.test(n))sc+=8;
-  if(/online/.test(n))sc+=3;
-  if(/compact|espeak|eddy|reed|rocko/.test(n))sc-=4;
-  return sc;
-}
-function escolheVoz(l){
-  carregaVozes();
-  var melhor=null,ms=-1;
-  vozes.forEach(function(v){var sc=pontua(v,l);if(sc>ms){ms=sc;melhor=v}});
-  return melhor;
-}
-function pedacos(t){
-  var fr=t.match(/[^.!?;:\n]+[.!?;:]*\s*/g)||[t],out=[],cur='';
-  fr.forEach(function(f){if((cur+f).length>170&&cur){out.push(cur.trim());cur=f}else cur+=f});
-  if(cur.trim())out.push(cur.trim());
-  return out.reduce(function(acc,x){while(x.length>200){var k=x.lastIndexOf(' ',200);if(k<50)k=200;acc.push(x.slice(0,k));x=x.slice(k)}acc.push(x);return acc},[]);
-}
+function calaVoz(){sessao++;falando=false;try{if(ctl)ctl.abort()}catch(e){}ctl=null;try{player.onended=player.onerror=player.onplaying=null;player.pause()}catch(e){}}
 function urlTts(){var c=cfgG();return c.cairoTts||(c.cairoApi?c.cairoApi.replace(/cairo$/,'tts'):'/api/tts')}
-/* Voz principal: MP3 neural do Edge (via /api/tts). Se falhar, cai na voz do navegador. */
-/* Divide em frases (junta as muito curtas e quebra as muito longas) para tocar a 1ª frase sem esperar o resto. */
+/* Português é sempre pt-BR: a voz nunca muda, mesmo que a IA marque pt-PT. */
+function langTts(){return /^pt/i.test(lang)?'pt-BR':lang}
+/* Divide em frases curtas (até ~160 caracteres) para tocar a 1ª sem esperar o resto e nunca engasgar. */
 function frases(t){
   var fr=(t.match(/[^.!?…\n]+[.!?…]*/g)||[t]).map(function(x){return x.trim()}).filter(Boolean),out=[],buf='';
   fr.forEach(function(f){buf=buf?buf+' '+f:f;if(buf.length>=25){out.push(buf);buf=''}});
   if(buf){if(out.length&&buf.length<25)out[out.length-1]+=' '+buf;else out.push(buf)}
-  var fim=[];out.forEach(function(x){while(x.length>230){var k=x.lastIndexOf(', ',230);if(k<60)k=x.lastIndexOf(' ',230);if(k<60)k=230;fim.push(x.slice(0,k+1).trim());x=x.slice(k+1).trim()}if(x)fim.push(x)});
+  var fim=[];out.forEach(function(x){while(x.length>160){var k=x.lastIndexOf(', ',160);if(k<50)k=x.lastIndexOf(' ',160);if(k<50)k=160;fim.push(x.slice(0,k+1).trim());x=x.slice(k+1).trim()}if(x)fim.push(x)});
   return fim;
 }
-var falando=false,sessao=0,avisouSemVoz=false;
-function pedeAudio(txt,sinal){
-  return fetch(urlTts(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({texto:txt,lang:lang}),signal:sinal}).then(function(r){
+var falando=false,sessao=0,avisouFalha=false;
+/* Uma tentativa ao /api/tts, com limite de 10 s. */
+function pedeAudio1(txt,sinal){
+  var ac=window.AbortController?new AbortController():null,vig=setTimeout(function(){if(ac)ac.abort()},10000);
+  if(sinal&&ac)sinal.addEventListener('abort',function(){ac.abort()});
+  return fetch(urlTts(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({texto:txt,lang:langTts()}),signal:ac?ac.signal:undefined}).then(function(r){
     return r.json().catch(function(){return{}}).then(function(j){
       if(!r.ok||!j.audioContent)throw new Error('/api/tts HTTP '+r.status+' | '+(j.erro||'sem_audio')+(j.detalhe?' | '+j.detalhe:''));
-      return 'data:audio/mpeg;base64,'+j.audioContent})});
+      return 'data:audio/mpeg;base64,'+j.audioContent})
+  }).then(function(u){clearTimeout(vig);return u},function(e){clearTimeout(vig);throw e});
 }
-function tocaUrl(url){
-  return new Promise(function(ok,erro){player.onended=function(){ok()};player.onerror=function(){erro(new Error('audio'))};player.src=url;var pr=player.play();if(pr&&pr.catch)pr.catch(erro)});
-}
-/* Reserva: voz do navegador, sempre masculina, grave e firme. */
-function falaNav(t,meu){
-  return new Promise(function(ok){
-    if(!SS||meu!==sessao)return ok();
-    var v=escolheVoz(lang);
-    if(!v){
-      console.warn('[CAIRO voz] nenhuma voz masculina para '+lang+' neste aparelho: resposta só em texto. Vozes:',vozes.map(function(x){return x.name+' ('+x.lang+')'}).join(', '));
-      if(!avisouSemVoz){avisouSemVoz=true;msg('e','A voz está indisponível neste aparelho. Continuo respondendo por texto.')}
-      return ok();
-    }
-    var partes=pedacos(t),k=0;
-    (function prox(){
-      if(meu!==sessao||k>=partes.length)return ok();
-      try{
-        var u=new SpeechSynthesisUtterance(partes[k++]);u.lang=v.lang;u.voice=v;u.pitch=.85;u.rate=1.05;u.volume=1;
-        var feito=false,vig=setTimeout(fim,20000);
-        function fim(){if(feito)return;feito=true;clearTimeout(vig);prox()}
-        u.onend=fim;u.onerror=fim;vivos.push(u);if(SS.resume)SS.resume();SS.speak(u);
-      }catch(e){ok()}
-    })();
+/* Falha pontual: repete (até 3 vezes) o pedido da MESMA voz, em vez de trocar de locutor. */
+function pedeAudio(txt,sinal,n){
+  n=n==null?3:n;
+  return pedeAudio1(txt,sinal).catch(function(e){
+    if((sinal&&sinal.aborted)||n<=1)throw e;
+    return new Promise(function(r){setTimeout(r,350)}).then(function(){return pedeAudio(txt,sinal,n-1)});
   });
 }
-/* Fila de fala: cada frase é pedida ao /api/tts assim que chega e tocada na ordem. */
+function tocaUrl(url){
+  return new Promise(function(ok,erro){
+    var vig=setTimeout(function(){erro(new Error('audio_nao_iniciou'))},8000);
+    player.onplaying=function(){clearTimeout(vig)};
+    player.onended=function(){clearTimeout(vig);ok()};
+    player.onerror=function(){clearTimeout(vig);erro(new Error('audio'))};
+    player.src=url;var pr=player.play();if(pr&&pr.catch)pr.catch(function(e){clearTimeout(vig);erro(e)});
+  });
+}
+/* Fila de fala: cada frase é pedida ao /api/tts assim que chega e tocada na ordem, sempre com a mesma voz. */
 function novaFala(){
   calaVoz();var meu=++sessao,ac=ctl=(window.AbortController?new AbortController():null),sinal=ac?ac.signal:undefined;
-  var cadeia=Promise.resolve(),reserva=false,bv=$('#cj-voz');if(bv)bv.textContent='🔊 Voz';
+  var cadeia=Promise.resolve(),bv=$('#cj-voz');if(bv)bv.textContent='🔊 Voz';
   falando=true;
   return {
     add:function(t){
       t=limpaFala(t);if(!t||!voz||!aberto||meu!==sessao)return;
-      var req=reserva?null:pedeAudio(t,sinal);if(req)req.catch(function(){});
-      cadeia=cadeia.then(function(){
-        if(meu!==sessao)return;
-        if(reserva)return falaNav(t,meu);
-        return req.then(function(url){if(meu===sessao)return tocaUrl(url)}).catch(function(e){
-          if(meu!==sessao||(e&&e.name==='AbortError'))return;
-          reserva=true;
-          console.error('[CAIRO voz] usando a reserva. Motivo: '+((e&&e.name==='NotAllowedError')?'o navegador bloqueou o áudio (toque na tela)':(e&&e.message)||e));
-          var b=$('#cj-voz');if(b)b.textContent='🔊 Voz (reserva)';
-          return falaNav(t,meu);
+      frases(t).forEach(function(p){
+        var req=pedeAudio(p,sinal);req.catch(function(){});
+        cadeia=cadeia.then(function(){
+          if(meu!==sessao)return;
+          return req.then(function(url){
+            if(meu!==sessao)return;
+            return tocaUrl(url).catch(function(e){
+              if(meu!==sessao||(e&&e.name==='NotAllowedError'))throw e;
+              return pedeAudio(p,sinal,2).then(function(u2){if(meu===sessao)return tocaUrl(u2)});
+            });
+          }).catch(function(e){
+            if(meu!==sessao)return;
+            console.error('[CAIRO voz] frase não falada (a voz não foi trocada): '+((e&&e.name==='NotAllowedError')?'o navegador bloqueou o áudio (toque na tela)':(e&&e.message)||e));
+            if(!avisouFalha){avisouFalha=true;msg('e','Falhou o áudio de uma frase. O texto segue na tela e a voz volta na próxima.')}
+          });
         });
       });
     },
