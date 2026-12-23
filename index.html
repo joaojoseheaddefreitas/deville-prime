@@ -29459,7 +29459,7 @@ document.head.appendChild(s)}
 
 function botao(){
   var bar=$('#view-hotelaria .ht-bar');if(!bar||$('#cairo-bt'))return;css();
-  var b=document.createElement('button');b.id='cairo-bt';b.type='button';b.className='ht-b';b.textContent='🤖 Conversar com o CAIRO';b.onclick=abrir;bar.prepend(b);
+  var b=document.createElement('button');b.id='cairo-bt';b.type='button';b.className='ht-b';b.textContent='🤖 Conversar com o CAIRO';b.onclick=function(){troca(0);abrir()};bar.prepend(b);
 }
 function msg(cls,txt){var l=$('#cairo-l');if(!l)return null;var d=document.createElement('div');d.className='mg '+cls;d.textContent=txt;l.appendChild(d);l.scrollTop=l.scrollHeight;return d}
 function abrir(){
@@ -29615,7 +29615,7 @@ async function enviar(txt){
   }
   try{
     var t0=Date.now(),ac=window.AbortController?new AbortController():null;to=setTimeout(function(){if(ac)ac.abort()},30000);
-    var r=await fetch(endpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:hist.slice(-20),contexto:contexto(),modo:rest?'restaurante':'hotel',stream:true}),signal:ac?ac.signal:undefined});
+    var r=await fetch(rest?endpoint().replace(/\/api\/cairo(?![\w-])/,'/api/cairo-restaurante'):endpoint(),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages:hist.slice(-20),contexto:contexto(),stream:true}),signal:ac?ac.signal:undefined});
     var info={};
     if(r.ok&&r.body&&/ndjson/.test(r.headers.get('content-type')||'')){
       var leitor=r.body.getReader(),dec=new TextDecoder(),buf='',acabou=false;
