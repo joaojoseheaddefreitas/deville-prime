@@ -29698,8 +29698,12 @@ function draw(){if(window.ccRedesenha&&document.getElementById('cc-gu'))return;v
 var cont={};var h=A.map(function(a){var z=(config&&config.areasMesas&&config.areasMesas[a[0]]),i=a[2],f=a[3];if(Array.isArray(z)&&z.length===2){i=+z[0];f=+z[1]}var t='';for(var n=i;n<=f;n++){var s=est(n);cont[s]=(cont[s]||0)+1;t+='<button type="button" data-m="'+n+'" style="background:'+C[s][1]+'" aria-label="Mesa '+n+' '+C[s][0]+'">'+n+'</button>'}return '<h4>'+a[1]+'</h4><div class="mp-g">'+t+'</div>'}).join('');
 h='<h3>Mapa de localização das mesas</h3><div class="mp-l">'+Object.keys(C).map(function(k){return '<span style="background:'+C[k][1]+'">'+C[k][0]+' · '+(cont[k]||0)+'</span>'}).join('')+'</div>'+h;
 if(h!==ultimo){m.innerHTML=h;ultimo=h}}
-function cairo(){['view-cardapio','view-totem-cardapio'].forEach(function(id){var v=document.getElementById(id);if(!v||v.querySelector('.cc-cairo-menu')||!window.CCCairo)return;var b=document.createElement('button');b.type='button';b.className='cc-cairo-menu';b.textContent='🎙️ CAIRO do restaurante';b.onclick=function(){CCCairo.abrirRestaurante(/totem/.test(id)&&/Saveiros/.test(v.textContent.slice(0,300))?2:1)};v.insertBefore(b,v.firstChild)})}
-var c=document.createElement('style');c.textContent='#cc-mp{width:100%;grid-column:1/-1;margin-bottom:14px}#cc-mp h3{font-weight:900;margin:8px 0}#cc-mp h4{font-weight:800;margin:12px 0 6px}.mp-l{display:flex;flex-wrap:wrap;gap:6px}.mp-l span{color:#fff;border-radius:99px;padding:4px 10px;font-size:12px;font-weight:800}.mp-g{display:grid;grid-template-columns:repeat(auto-fill,48px);gap:10px}.mp-g button{width:48px;height:48px;border-radius:50%;color:#fff;font-weight:900}.cc-cairo-menu{display:block;margin:10px auto;padding:13px 22px;border-radius:99px;background:#0b3d2e;color:#ffe08a;font-weight:900;position:relative;z-index:20}';document.head.appendChild(c);
+function cairo(){var T=['view-cardapio','view-mesa-cliente','view-totem-cardapio'],aberto=T.some(function(i){var v=document.getElementById(i);return v&&v.offsetHeight>0});
+var b=document.querySelector('.cc-cairo-menu');if(!b){b=document.createElement('button');b.type='button';b.className='cc-cairo-menu';b.textContent='🎙️ CAIRO do restaurante';document.body.appendChild(b);
+b.onclick=function(){var n=+new URLSearchParams(location.search).get('mesa'),a=document.querySelector('#cc-abas-rest .on,#cc-abas-rest .active,#cc-abas-rest [aria-selected=true],#cc-abas-rest [aria-pressed=true]'),t=document.querySelector('#view-totem-cardapio .tm-title');
+CCCairo.abrirRestaurante((n>=21&&n<=30)||/saveiros/i.test((a&&a.textContent)||'')||(t&&t.offsetHeight&&/saveiros/i.test(t.textContent))?2:1)}}
+b.style.display=aberto&&window.CCCairo&&!document.getElementById('cairo-m')?'block':'none'}
+var c=document.createElement('style');c.textContent='#cc-mp{width:100%;grid-column:1/-1;margin-bottom:14px}#cc-mp h3{font-weight:900;margin:8px 0}#cc-mp h4{font-weight:800;margin:12px 0 6px}.mp-l{display:flex;flex-wrap:wrap;gap:6px}.mp-l span{color:#fff;border-radius:99px;padding:4px 10px;font-size:12px;font-weight:800}.mp-g{display:grid;grid-template-columns:repeat(auto-fill,48px);gap:10px}.mp-g button{width:48px;height:48px;border-radius:50%;color:#fff;font-weight:900}.cc-cairo-menu{position:fixed;right:12px;bottom:calc(150px + env(safe-area-inset-bottom,0px));z-index:2147481000;padding:12px 18px;border-radius:99px;background:#0b3d2e;color:#ffe08a;font-weight:900;box-shadow:0 4px 14px #0006}';document.head.appendChild(c);
 setInterval(function(){draw();cairo()},1500);
 })();
 </script>
@@ -29747,6 +29751,6 @@ if(pos.length)h+='<div style="position:relative;width:'+W+'px;max-width:100%;hei
 if(sem.length)h+='<small>Aguardando GPS do QR ou calibração</small><div style="display:flex;flex-wrap:wrap;gap:8px;margin:6px 0">'+sem.map(function(n){return bola(n,'')}).join('')+'</div>';
 return h};
 (function(){var c=document.createElement('style');c.textContent='body.cc-no-cardapio .rc-fab,body.cc-no-cardapio #rs-fab,body.cc-no-cardapio #rs-hb{display:none!important}';document.head.appendChild(c);
-setInterval(function(){document.body.classList.toggle('cc-no-cardapio',['view-cardapio','view-totem-cardapio'].some(function(i){var v=document.getElementById(i);return v&&v.offsetHeight>0}))},700)})();
+setInterval(function(){document.body.classList.toggle('cc-no-cardapio',['view-cardapio','view-mesa-cliente','view-totem-cardapio'].some(function(i){var v=document.getElementById(i);return v&&v.offsetHeight>0}))},700)})();
 </script>
 </body></html>
