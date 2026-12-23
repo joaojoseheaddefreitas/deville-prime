@@ -29270,6 +29270,9 @@ caixa:function(){
 },
 estoque:function(){
   var sal={},nm={},mv=lista('mov'),bx=lista('baixa'),sem={};
+  /* só conta baixa de item que é deste setor (ignora comida lançada na Hotelaria antes da correção) */
+  var meu=function(n){var k=String(n).trim().toLowerCase();return mv.some(function(x){return String(x.item).trim().toLowerCase()===k})||(insumos||[]).some(function(i){return i.nome.toLowerCase()===k&&/^dvh_/.test(i.id)===(uni==='hotel')})};
+  bx=bx.map(function(x){return Object.assign({},x,{usa:(x.usa||[]).filter(function(z){return meu(z.item)}),sem:uni==='hotel'?[]:x.sem})});
   var som=function(n,q){var k=String(n).trim().toLowerCase();nm[k]=nm[k]||n;sal[k]=(sal[k]||0)+q};
   mv.forEach(function(x){som(x.item,x.q)});bx.forEach(function(x){(x.usa||[]).forEach(function(z){som(z.item,-z.q)});(x.sem||[]).forEach(function(n){sem[n]=1})});
   var un=function(n){var z=(insumos||[]).find(function(i){return i.nome.toLowerCase()===String(n).toLowerCase()});return z&&z.unidade?' '+e(z.unidade):''};
