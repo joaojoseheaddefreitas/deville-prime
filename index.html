@@ -29223,12 +29223,13 @@ function baixas(){
   var todos={};juntaH().concat(pedidosCozinha||[]).forEach(function(p){if(p&&p.id!=null)todos[p.id]=Object.assign({},todos[p.id],p)});
   Object.keys(todos).forEach(function(id){
     var p=todos[id];if(!p.data||p.data<m.d)return;
-    var por={};(p.itens||[]).forEach(function(i){var u=quarto(p.mesa)?'hotel':restItem(i);(por[u]=por[u]||[]).push(i)});
+    var por={};(p.itens||[]).forEach(function(i){var u=/^gov_/.test(i.id)?'hotel':restItem(i);if(quarto(p.mesa)&&u!=='hotel'&&db['bx_'+id+'_hotel'])return; /* já baixado antes da correção */(por[u]=por[u]||[]).push(i)});
     Object.keys(por).forEach(function(u){
       var rid='bx_'+id+'_'+u,r=db[rid];
       if(/cancel/i.test(p.status||'')){if(r&&!r.x)apaga(rid);return}
       if((r&&(r.x||!(r.sem||[]).length))||p.status==='aguardando_pagamento')return;
       var usa=[],sem=[];
+      if(por[u].some(function(i){return ((typeof getFicha==='function'&&getFicha(i.id))||[]).some(function(g){return !insumos.some(function(z){return z.id===g.insId})})}))return; /* espera o estoque carregar */
       por[u].forEach(function(i){
         var f=(typeof getFicha==='function'&&getFicha(i.id))||[],q=+i.q||+i.qtd||+i.quantidade||1;
         if(!f.length)sem.push(i.nome);
@@ -29367,7 +29368,7 @@ function escuta(){
 }
 setInterval(escuta,3000);
 function reservas(){uni=trava||'hotel';abrir('reservas');var o=document.getElementById('cc-gu');o.dataset.so='reservas';o.style.zIndex=2147482000;redesenha(true)}
-window.ccRedesenha=redesenha;window.ccGu={doDia:function(n){return ['sabores','saveiros'].reduce(function(a,u){return a.concat(lista('reserva',u))},[]).filter(function(x){return +x.num===+n&&x.data===dia()})[0]},nova:function(n,o){var a=uni;uni=(+n>=21&&+n<=30)?'saveiros':'sabores';novo('reserva',Object.assign({num:String(n),data:dia()},o),'reserva_'+uni+'_'+n+'_'+dia()+'_'+String(o.hora).replace(':',''));uni=a},cancela:function(n){var x;while((x=this.doDia(n)))apaga(x.id)}};window.ccGestao={reservas:reservas,abrir:abrir,sincroniza:sincroniza};
+window.ccRedesenha=redesenha;window.ccGu={doDia:function(n){return ['sabores','saveiros'].reduce(function(a,u){return a.concat(lista('reserva',u))},[]).filter(function(x){return +x.num===+n&&x.data===dia()})[0]},nova:function(n,o){var a=uni;uni=(+n>=21&&+n<=30)?'saveiros':'sabores';novo('reserva',Object.assign({num:String(n),data:dia()},o),'reserva_'+uni+'_'+n+'_'+dia()+'_'+String(o.hora).replace(':',''));uni=a},cancela:function(n){var x;while((x=this.doDia(n)))apaga(x.id)}};window.ccGestao={entrada:function(u,k,item,q){var id='mov_ini_'+u+'_'+k;if(!db[id])novo('mov',{u:u,item:item,q:q},id)},reservas:reservas,abrir:abrir,sincroniza:sincroniza};
 })();
 </script>
 
@@ -29833,22 +29834,33 @@ dv1_01:'pei.15,cam.1,hor.1',dv1_02:'cam.15,far.08,hor.05',dv1_03:'bov.12,que.03,
 dv2_04:'pao2,que.06,sol.05',dv2_05:'pao2,fra.08,hor.08',dv2_06:'pao1,fra.15,que.04',dv2_07:'mar.1,far.02,que.02',dv2_08:'bat.35,ovo1',dv2_09:'far.12,que.1',dv2_10:'pei.25,far.05',
 dv1_08:'mas.12,ovo2,sol.06,que.03',dv1_09:'pei.25,hor.1,arr.1',dv1_10:'arr.12,bov.18,que.04',dv1_11:'bov.3,bat.25,que.08',dv1_12:'lag1,lat.05,hor.15',dv1_13:'fra.45,arr.2,hor.2',dv1_14:'sui.7,bat.3',dv1_15:'bov.45,que.15,arr.2,bat.25',dv1_16:'fei.15,sol.15,sui.1,arr.1',dv1_17:'mas.1,bov.08',dv1_18:'fra.12,arr.08,bat.1',dv2_01:'cam.45,coc.25,hor.2,arr.2',dv2_02:'pei.3,cam.2,coc.25,arr.2',dv2_03:'mar.2,coc.1,hor.1',
 dv1_19:'fru.3',dv1_20:'lat.15,ovo1,ace.05',dv1_21:'ace.06,lat.08,ovo1',dv2_11:'sor.18',dv2_12:'que.08,fru.05,ace.03',dv2_13:'coc.08,sor.08,ace.02'};
+/* Hotelaria e governança: [nome, unidade, custo estimado, saldo, mínimo] */
+var H={toa:['Toalha de banho','un',32,320,80],pis:['Toalha de piscina','un',38,150,40],len:['Jogo de lençol','un',110,210,60],tra:['Travesseiro extra','un',45,60,15],kit:['Kit banho (sabonete e shampoo)','un',4,800,200],pap:['Papel higiênico','un',1.5,480,120],agu:['Água do frigobar','un',1.8,480,120],lim:['Kit de limpeza do apartamento','un',6,300,60],man:['Kit de manutenção','un',25,40,10]};
 var AV=[{id:'av_ini1',tipo:'prato',itemId:'dv1_09',precoPromo:75},{id:'av_ini2',tipo:'promo',itemId:'dv2_01',precoPromo:169},{id:'av_ini3',tipo:'promo',itemId:'dv2_15',precoPromo:22},{id:'av_ini4',tipo:'promo',itemId:'dv1_20',precoPromo:27}];
 var feito=false,ocupado=false;
 function equipe(){var q=new URLSearchParams(location.search);return !(q.get('quarto')||q.get('mesa')||q.get('role')==='cliente')}
 async function carga(){
   if(feito||!equipe())return;
-  if(config.cargaInicialEstoque){feito=true;return}
-  if(!getItem('dv1_01'))return;
-  Object.keys(I).forEach(function(k){if(!insumos.some(function(x){return x.id==='dv_'+k}))insumos.push({id:'dv_'+k,nome:I[k][0],unidade:I[k][1],custo:I[k][2],qtd:I[k][3],min:I[k][4],cat:I[k][5]||'alimentos'})});
-  Object.keys(F).forEach(function(id){var f=FICHAS_TECNICAS[id];if(f&&f.length&&f.every(function(g){return insumos.some(function(x){return x.id===g.insId})}))return;
-    FICHAS_TECNICAS[id]=F[id].split(',').map(function(t){return{insId:'dv_'+t.slice(0,3),qtd:Number(t.slice(3))}})});
+  if(config.cargaSetores){feito=true;return}
+  if(!getItem('dv1_01')||!window.ccGestao)return;
+  var SET={sabores:['dv_','Sabores'],saveiros:['dv2s_','Saveiros']};
+  function poe(u,id,nome,def){var x=insumos.find(function(i){return i.id===id});
+    if(!x){x={id:id,nome:nome,unidade:def[1],custo:def[2],qtd:def[3],min:def[4],cat:def[5]||'alimentos'};insumos.push(x)}else if(x.nome===def[0])x.nome=nome;
+    return x}
+  var entradas=[];
+  Object.keys(SET).forEach(function(u){Object.keys(I).forEach(function(k){var x=poe(u,SET[u][0]+k,I[k][0]+' · '+SET[u][1],I[k]);entradas.push([u,k,x.nome,x.qtd])})});
+  Object.keys(H).forEach(function(k){var d=H[k],x=poe('hotel','dvh_'+k,d[0]+' · Hotelaria',[d[0],d[1],d[2],d[3],d[4],'insumos']);entradas.push(['hotel',k,x.nome,x.qtd])});
+  Object.keys(F).forEach(function(id){var it=getItem(id);if(!it)return;var pre=SET[CCDados.itemRest(it)][0],f=FICHAS_TECNICAS[id];
+    var propria=f&&f.length&&f.every(function(g){return !/^dv_|^dv2s_/.test(g.insId)&&insumos.some(function(x){return x.id===g.insId})});
+    if(!propria)FICHAS_TECNICAS[id]=F[id].split(',').map(function(t){return{insId:pre+t.slice(0,3),qtd:Number(t.slice(3))}})});
+  ['toa','toa','kit','tra','lim','pap','man'].forEach(function(k,i){if(!(config.governancaItens||[]).length)FICHAS_TECNICAS['gov_'+(i+1)]=[{insId:'dvh_'+(i===1?'pis':k),qtd:1}]});
+  entradas.forEach(function(e){ccGestao.entrada(e[0],e[1],e[2],e[3])});
   salvar('insumos_v2',insumos);salvar('fichas_tecnicas_v1',FICHAS_TECNICAS);
   var av=config.avisos||carregar('avisos_v1',[])||[];
   if(!av.some(function(a){return a.tipo==='promo'||a.tipo==='prato'})){
     av=av.concat(AV.map(function(a){return Object.assign({ativo:true,cta:'item',fim:'2027-01-31',restaurante_id:CCDados.itemRest(getItem(a.itemId))},a)}));
     config.avisos=av;salvar('avisos_v1',av)}
-  config.cargaInicialEstoque=1;salvar('config',config);feito=true;
+  config.cargaSetores=1;salvar('config',config);feito=true;
 }
 async function ciclo(){if(ocupado)return;ocupado=true;try{await atualiza();await carga()}catch(e){console.warn('[Estoque]',e.message||e)}ocupado=false}
 window.addEventListener('load',function(){setTimeout(ciclo,7000);setInterval(ciclo,15000)});
